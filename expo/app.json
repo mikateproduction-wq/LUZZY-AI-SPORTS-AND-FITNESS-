@@ -20,7 +20,9 @@
         "NSAppTransportSecurity": {
           "NSAllowsArbitraryLoads": false
         },
-        "NSMotionUsageDescription": "LUZZY AI uses motion data to count your steps and show your daily activity."
+        "NSMotionUsageDescription": "LUZZY AI uses motion data to count your steps and show your daily activity.",
+        "NSCameraUsageDescription": "LUZZY AI uses the camera to analyse your exercise posture and to take a profile photo.",
+        "NSPhotoLibraryUsageDescription": "LUZZY AI accesses your photos only when you choose a profile picture."
       }
     },
     "android": {
@@ -37,7 +39,8 @@
       ],
       "usesCleartextTraffic": false,
       "permissions": [
-        "android.permission.ACTIVITY_RECOGNITION"
+        "android.permission.ACTIVITY_RECOGNITION",
+        "android.permission.CAMERA"
       ]
     },
     "web": {
@@ -58,7 +61,16 @@
         {
           "motionPermission": "LUZZY AI uses motion data to count your steps and show your daily activity."
         }
-      ]
+      ],
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "LUZZY AI uses the camera to take a profile photo.",
+          "photosPermission": "LUZZY AI accesses your photos only when you choose a profile picture.",
+          "microphonePermission": false
+        }
+      ],
+      "expo-notifications"
     ],
     "experiments": {
       "typedRoutes": true

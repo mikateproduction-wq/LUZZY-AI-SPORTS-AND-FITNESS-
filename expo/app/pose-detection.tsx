@@ -412,7 +412,7 @@ export default function PoseDetectionScreen() {
     [t]
   );
   const insets = useSafeAreaInsets();
-  const containerRef = useRef<View>(null);
+  const containerRef = useRef<React.ComponentRef<typeof View>>(null);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const pulseAnim = useRef(new Animated.Value(0)).current;
 
