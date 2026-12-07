@@ -58,6 +58,7 @@ function RootLayoutNav() {
           <Stack.Screen name="auth" options={{ headerShown: false, presentation: "fullScreenModal" }} />
           <Stack.Screen name="onboarding" options={{ headerShown: false, gestureEnabled: false }} />
           <Stack.Screen name="leaderboard" options={{ headerShown: false }} />
+          <Stack.Screen name="settings" options={{ headerShown: false }} />
           <Stack.Screen name="exercise/[id]" options={{ headerShown: false }} />
           <Stack.Screen name="+not-found" />
         </Stack>

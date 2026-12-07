@@ -12,8 +12,9 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { ArrowLeft, Palette, Check, Languages, Mail, Bell, Clock, ChevronDown, ChevronUp, LogOut, UserCircle } from 'lucide-react-native';
+import { ArrowLeft, Palette, Check, Languages, Mail, Bell, Clock, ChevronDown, ChevronUp, UserCircle } from 'lucide-react-native';
 import { SocialLinks } from '@/components/SocialLinks';
+import { AccountActions } from '@/components/AccountActions';
 import { CONTACT_EMAIL } from '@/constants/contact';
 import { openGmailCompose } from '@/utils/openGmailCompose';
 
@@ -29,27 +30,13 @@ import { logger } from '@/utils/logger';
 export default function SettingsScreen() {
   const { theme, changeTheme, availableThemes, themeOpacity } = useTheme();
   const { language, changeLanguage, availableLanguages, t } = useLanguage();
-  const { showConfirm, showError } = useDialog();
+  const { showError } = useDialog();
   const { prefs, toggleEnabled, updateFrequency, updateTime, getDefaultFrequency } = useNotifications();
-  const { profile, clearAllLocalData } = useProfile();
-  const { user, signOut } = useAuth();
+  const { profile } = useProfile();
+  const { user } = useAuth();
   const router = useRouter();
 
   const [notifExpanded, setNotifExpanded] = useState<boolean>(false);
-
-  const handleSignOut = async () => {
-    const confirmed = await showConfirm({
-      title: t('auth.accountSection'),
-      message: t('signOutConfirm.title'),
-      confirmLabel: t('auth.signOut'),
-      destructive: true,
-    });
-    if (!confirmed) return;
-    // Wipe every local trace of the session (MASWE-0024): tokens,
-    // profile (health data), XP and any legacy plain-text residue.
-    void signOut();
-    void clearAllLocalData();
-  };
 
   const handleEmailPress = async () => {
     const opened = await openGmailCompose({
@@ -130,6 +117,7 @@ export default function SettingsScreen() {
           </View>
 
           {user ? (
+            <>
             <View style={[styles.notifToggleRow, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}>
               <View style={styles.notifToggleLeft}>
                 <View style={[styles.notifStatusDot, { backgroundColor: theme.colors.success }]} />
@@ -144,19 +132,9 @@ export default function SettingsScreen() {
                   )}
                 </View>
               </View>
-              <TouchableOpacity
-                style={[styles.signOutBtn, { borderColor: theme.colors.error }]}
-                onPress={handleSignOut}
-                accessibilityRole="button"
-                hitSlop={touchHitSlop(36)}
-                activeOpacity={0.7}
-              >
-                <LogOut color={theme.colors.error} size={16} />
-                <Text style={[styles.signOutText, { color: theme.colors.error }]}>
-                  {t('auth.signOut')}
-                </Text>
-              </TouchableOpacity>
             </View>
+            <AccountActions />
+            </>
           ) : (
             <View style={[styles.notifToggleRow, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}>
               <View style={styles.notifToggleLeft}>

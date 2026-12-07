@@ -94,14 +94,15 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
   }, []);
 
   /** Rechargé après l'onboarding pour passer dans l'application. */
-  const refreshProfile = useCallback(async () => {
-    if (!user) return;
+  const refreshProfile = useCallback(async (): Promise<{ ok: boolean; profile: ProfileRow | null }> => {
+    if (!user) return { ok: false, profile: null };
     const { data, error: profileError } = await fetchOwnProfile(user.id);
     if (profileError) {
       setError(translateRef.current('auth.profileLoadFailed'));
-      return;
+      return { ok: false, profile: null };
     }
     setProfile(data);
+    return { ok: true, profile: data };
   }, [user]);
 
   return {

@@ -22,6 +22,7 @@ export default function AuthCallbackScreen() {
   useEffect(() => {
     let cancelled = false;
     (async () => {
+      let destination: '/(tabs)' | '/onboarding' | '/auth' = '/auth';
       try {
         if (Platform.OS === 'web' && typeof window !== 'undefined' && window.location.hash) {
           const result = await storeSessionFromUrl(window.location.href);
@@ -31,11 +32,13 @@ export default function AuthCallbackScreen() {
           // Nettoie les jetons de l'historique du navigateur.
           window.history.replaceState(null, '', window.location.pathname);
         }
-        await refreshProfile();
+        const { ok, profile } = await refreshProfile();
+        // Sans profil en base (ou chargement impossible) : onboarding, jamais l'Accueil directement.
+        destination = ok && profile ? '/(tabs)' : '/onboarding';
       } catch (err) {
         logger.error('[Auth] callback failed', err);
       } finally {
-        if (!cancelled) router.replace('/');
+        if (!cancelled) router.replace(destination);
       }
     })();
     return () => {

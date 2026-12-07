@@ -18,6 +18,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useTheme } from '@/contexts/ThemeContext';
 import { UN_COUNTRIES, getCountry, type Country } from '@/data/countries';
+import { countryFlag } from '@/utils/countryFlag';
 import { CONTINENT_KEYS } from '@/constants/i18n';
 import { createProfile, checkPseudoAvailable } from '@/lib/supabase';
 import { validatePseudo, normalizePseudo, PSEUDO_MIN, PSEUDO_MAX } from '@/utils/pseudo';
@@ -201,7 +202,7 @@ export default function OnboardingScreen() {
             accessibilityValue={{ text: country?.name ?? '' }}
           >
             <Text style={{ color: country ? theme.colors.text : theme.colors.textSecondary }}>
-              {country ? country.name : t('form.countryPlaceholder')}
+              {country ? `${countryFlag(country.code)} ${country.name}` : t('form.countryPlaceholder')}
             </Text>
           </Pressable>
 
@@ -257,7 +258,7 @@ export default function OnboardingScreen() {
                 accessibilityRole="button"
                 style={[styles.countryRow, { borderBottomColor: theme.colors.border }]}
               >
-                <Text style={{ color: theme.colors.text, flex: 1 }}>{item.name}</Text>
+                <Text style={{ color: theme.colors.text, flex: 1 }}>{`${countryFlag(item.code)}  ${item.name}`}</Text>
                 <Text style={{ color: theme.colors.textSecondary, fontSize: 12 }}>
                   {t(CONTINENT_KEYS[item.continent])}
                 </Text>

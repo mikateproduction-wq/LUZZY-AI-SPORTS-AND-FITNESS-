@@ -1,13 +1,26 @@
-import { Tabs } from "expo-router";
+import { Tabs, useRouter } from "expo-router";
 import { Home, Dumbbell, Activity, Sparkles, User } from "lucide-react-native";
-import React from "react";
+import React, { useEffect } from "react";
 
+import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useLanguage } from "@/contexts/LanguageContext";
 
 export default function TabLayout() {
   const { theme } = useTheme();
   const { t } = useLanguage();
+  const router = useRouter();
+  const { user, profile, isLoading, error } = useAuth();
+
+  // Garde réactive : une session sans profil en base ne peut jamais atteindre l'application.
+  // Une erreur de chargement n'est pas traitée comme « pas de profil » (évite d'enfermer un joueur existant).
+  const needsOnboarding = !isLoading && user !== null && profile === null && !error;
+
+  useEffect(() => {
+    if (needsOnboarding) router.replace("/onboarding");
+  }, [needsOnboarding, router]);
+
+  if (needsOnboarding) return null;
 
   return (
     <Tabs
@@ -59,10 +72,6 @@ export default function TabLayout() {
           title: t("tabs.profile"),
           tabBarIcon: ({ color, size }) => <User color={color} size={size} />,
         }}
-      />
-      <Tabs.Screen
-        name="settings"
-        options={{ href: null }}
       />
     </Tabs>
   );
