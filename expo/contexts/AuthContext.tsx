@@ -2,7 +2,7 @@ import createContextHook from '@nkzw/create-context-hook';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { getAccessToken, getAuthUserId, fetchOwnProfile, type ProfileRow } from '@/lib/supabase';
-import { signInWithGoogle, signOutSupabase } from '@/lib/authSession';
+import { checkSessionUser, clearSession, signInWithGoogle, signOutSupabase } from '@/lib/authSession';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { logger } from '@/utils/logger';
 
@@ -32,6 +32,14 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
     const token = await getAccessToken();
     const userId = token ? await getAuthUserId() : null;
     if (!userId) {
+      setUser(null);
+      setProfile(null);
+      return;
+    }
+    // Session locale encore présente mais compte supprimé côté serveur : on efface la session.
+    if (token && (await checkSessionUser(token)) === 'invalid') {
+      logger.error('[Auth] session user no longer exists, clearing local session');
+      await clearSession();
       setUser(null);
       setProfile(null);
       return;

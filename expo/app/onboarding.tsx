@@ -34,7 +34,8 @@ const NAME_MAX = 60;
 
 export default function OnboardingScreen() {
   const router = useRouter();
-  const { user, refreshProfile } = useAuth();
+  const { user, refreshProfile, signOut } = useAuth();
+  const { clearAllLocalData } = useProfile();
   const { t } = useLanguage();
   const { theme } = useTheme();
 
@@ -124,6 +125,13 @@ export default function OnboardingScreen() {
       });
       if (error) {
         logger.error('[Onboarding] createProfile failed', { status: error.status, code: error.code });
+        // 23503 : le compte de la session n'existe plus. On termine la session et on renvoie à la connexion.
+        if (error.code === '23503') {
+          await signOut();
+          await clearAllLocalData();
+          router.replace('/auth');
+          return;
+        }
         // 23505 : violation d'unicité, le pseudo vient d'être pris par un autre joueur.
         setPseudoState(error.code === '23505' ? 'taken' : 'error');
         setFormError(error.code === '23505' ? t('form.pseudoTaken') : t('form.saveError'));

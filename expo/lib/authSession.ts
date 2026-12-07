@@ -55,6 +55,29 @@ export async function clearSession(): Promise<void> {
   await secureStorage.removeItem(EXPIRES_AT_KEY);
 }
 
+export type SessionCheck = 'valid' | 'invalid' | 'unknown';
+
+/**
+ * Vérifie côté serveur que le compte de la session existe encore.
+ * 401/403 : compte supprimé ou jeton refusé (« invalid »). Erreur réseau : « unknown », la session n'est pas effacée.
+ */
+export async function checkSessionUser(accessToken: string): Promise<SessionCheck> {
+  try {
+    const response = await secureFetch(`${SUPABASE_URL}/auth/v1/user`, {
+      method: 'GET',
+      headers: {
+        apikey: SUPABASE_ANON_KEY,
+        Authorization: `Bearer ${accessToken}`,
+      },
+    });
+    if (response.ok) return 'valid';
+    if (response.status === 401 || response.status === 403) return 'invalid';
+    return 'unknown';
+  } catch {
+    return 'unknown';
+  }
+}
+
 async function readSession(): Promise<StoredSession | null> {
   const accessToken = await secureStorage.getItem(ACCESS_TOKEN_KEY);
   const refreshToken = await secureStorage.getItem(REFRESH_TOKEN_KEY);
