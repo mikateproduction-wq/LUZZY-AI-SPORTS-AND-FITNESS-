@@ -29,6 +29,7 @@ interface ViewerHtmlParams {
   accent: string;
   textColor: string;
   loadingText: string;
+  unavailableText: string;
   hasFront: boolean;
   frontAxis: string;
   upAxis: string;
@@ -95,7 +96,7 @@ function fail(message) {
   var spinner = document.querySelector('.spin');
   if (spinner) spinner.remove();
   var msg = document.getElementById('msg');
-  if (msg) msg.textContent = 'Animation 3D indisponible';
+  if (msg) msg.textContent = ${JSON.stringify(params.unavailableText)};
   notify({ type: 'error', message: String(message || 'unknown') });
 }
 
@@ -295,6 +296,7 @@ export default function Exercise3DAnimation({
       accent: theme.colors.primary,
       textColor: theme.colors.textSecondary,
       loadingText: t('exercise3d.loading'),
+      unavailableText: t('exercise3d.unavailable'),
       hasFront: EXERCISE_3D_MODEL.hasIntrinsicFront,
       frontAxis: EXERCISE_3D_MODEL.localFrontAxis,
       upAxis: EXERCISE_3D_MODEL.localUpAxis,
@@ -334,7 +336,7 @@ export default function Exercise3DAnimation({
             srcDoc: html,
             sandbox: 'allow-scripts',
             style: { width: '100%', height: '100%', border: 'none', display: 'block' },
-            title: 'Animation 3D du mouvement',
+            title: t('exercise3d.title'),
           })
         ) : (
           <WebView

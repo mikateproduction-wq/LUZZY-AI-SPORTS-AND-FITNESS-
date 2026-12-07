@@ -1,8 +1,9 @@
 import React, { useMemo, useState, useEffect, useRef } from 'react';
 import { LineChart, BarChart, PieChart as RNPieChart } from 'react-native-chart-kit';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Animated, Platform, TextInput, ActivityIndicator, Share, Alert } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Animated, Platform, TextInput, ActivityIndicator, Share } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Activity, Flame, BarChart3, TrendingUp, PieChart, Footprints, ArrowRightLeft, Share2 } from 'lucide-react-native';
+import { useRouter } from 'expo-router';
 
 import { useTheme } from '@/contexts/ThemeContext';
 import { useLanguage } from '@/contexts/LanguageContext';
@@ -12,6 +13,9 @@ import { logger } from '@/utils/logger';
 import { useResponsive } from '@/hooks/useResponsive';
 import { useTodaySteps } from '@/hooks/useTodaySteps';
 import { DAILY_STEP_GOAL } from '@/lib/stepTally';
+import { touchHitSlop } from '@/lib/a11y';
+import { PressScale } from '@/components/PressScale';
+import { EmptyState } from '@/components/EmptyState';
 
 type Range = 'today' | 'week' | 'month';
 
@@ -43,6 +47,7 @@ export default function ActivityScreen() {
   const { theme, themeOpacity } = useTheme();
   const { t } = useLanguage();
   const { today, week, month, isLoading, resetToday } = useActivity();
+  const router = useRouter();
 
   const [range, setRange] = useState<Range>('today');
   const [chartType, setChartType] = useState<'bar' | 'line' | 'pie'>('bar');
@@ -86,11 +91,29 @@ export default function ActivityScreen() {
 
   const summary = useMemo(() => sumStats(rangeItems), [rangeItems]);
 
+  const weekdayLabels = useMemo(
+    () => [
+      t('activity.weekday.mon'),
+      t('activity.weekday.tue'),
+      t('activity.weekday.wed'),
+      t('activity.weekday.thu'),
+      t('activity.weekday.fri'),
+      t('activity.weekday.sat'),
+      t('activity.weekday.sun'),
+    ],
+    [t]
+  );
+
   const chartData = useMemo(() => {
     if (range === 'today') {
       const stepsScaled = Math.round(totalSteps / 100);
       return {
-        labels: ['Min', 'Exo', 'Cal/10', 'Pas/100'],
+        labels: [
+          t('activity.chart.minutesShort'),
+          t('activity.chart.exercisesShort'),
+          t('activity.chart.caloriesShort'),
+          t('activity.chart.stepsShort'),
+        ],
         datasets: [{
           data: [
             summary.exerciseMinutes,
@@ -105,7 +128,7 @@ export default function ActivityScreen() {
     const items = range === 'week' ? week.slice(-7) : month.slice(-7);
     return {
       labels: items.map((d, i) => {
-        if (range === 'week') return ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][i] || `D${i + 1}`;
+        if (range === 'week') return weekdayLabels[i] ?? `${i + 1}`;
         const date = new Date(d.dateKey);
         return `${date.getDate()}/${date.getMonth() + 1}`;
       }),
@@ -113,23 +136,23 @@ export default function ActivityScreen() {
         data: items.map(d => d.exerciseMinutes || 0),
       }],
     };
-  }, [month, range, summary, week, totalSteps]);
+  }, [month, range, summary, week, totalSteps, weekdayLabels, t]);
 
   const pieData = useMemo(() => [
     {
-      name: 'Minutes',
+      name: t('activity.exerciseMinutes'),
       value: summary.exerciseMinutes || 1,
       color: theme.colors.success,
       legendFontColor: theme.colors.text,
     },
     {
-      name: 'Exercises',
+      name: t('activity.exercisesCompleted'),
       value: (summary.exercisesCompleted * 10) || 1,
       color: theme.colors.primary,
       legendFontColor: theme.colors.text,
     },
     {
-      name: 'Calories',
+      name: t('activity.calories'),
       value: Math.round(summary.totalCalories / 10) || 1,
       color: theme.colors.error,
       legendFontColor: theme.colors.text,
@@ -173,6 +196,8 @@ export default function ActivityScreen() {
           },
         ]}
         onPress={() => setRange(id)}
+        accessibilityState={{ selected: selected }}
+        hitSlop={touchHitSlop(40)}
         testID={`activity.range.${id}`}
         accessibilityRole="button"
       >
@@ -230,7 +255,12 @@ export default function ActivityScreen() {
     if (pedometerStatus === 'idle' || pedometerStatus === 'loading') {
       return (
         <View style={[styles.pedometerCard, { backgroundColor: theme.colors.surface }]}>
-          <ActivityIndicator size="small" color={theme.colors.primary} />
+          <View style={styles.pedometerLoadingRow}>
+            <ActivityIndicator size="small" color={theme.colors.primary} />
+            <Text style={[styles.pedometerUnavailableText, { color: theme.colors.textSecondary }]}>
+              {t('common.loading')}
+            </Text>
+          </View>
         </View>
       );
     }
@@ -317,9 +347,9 @@ export default function ActivityScreen() {
     <Animated.View style={{ flex: 1, opacity: themeOpacity }}>
       <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]} edges={['top']}>
       <View style={styles.header}>
-        <View>
-          <Text style={[styles.title, { color: theme.colors.text }]}>{t('activity.title')}</Text>
-          <Text style={[styles.subtitle, { color: theme.colors.textSecondary }]}>{t('activity.subtitle')}</Text>
+        <View style={styles.headerText}>
+          <Text style={[styles.title, { color: theme.colors.text }]} accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{t('activity.title')}</Text>
+          <Text style={[styles.subtitle, { color: theme.colors.textSecondary }]} numberOfLines={2}>{t('activity.subtitle')}</Text>
         </View>
 
         <View style={styles.headerButtons}>
@@ -327,21 +357,24 @@ export default function ActivityScreen() {
             style={[styles.shareButton, { backgroundColor: theme.colors.primary + '15' }]}
             onPress={async () => {
               const statsText = [
-                '🏋️ LUZZY AI — My Stats',
-                `🔥 ${summary.totalCalories} calories`,
+                `🏋️ ${t('activity.shareTitle')}`,
+                `🔥 ${summary.totalCalories} ${t('activity.calories').toLowerCase()}`,
                 `⏱ ${summary.exerciseMinutes} min`,
-                `💪 ${summary.exercisesCompleted} workouts`,
-                `👣 ${totalSteps.toLocaleString()} steps (${stepsToKm(totalSteps)} km)`,
+                `💪 ${summary.exercisesCompleted} ${t('activity.shareWorkouts')}`,
+                `👣 ${totalSteps.toLocaleString()} ${t('activity.steps').toLowerCase()} (${stepsToKm(totalSteps)} km)`,
                 '',
                 '#LuzzyAI #Fitness #Sport',
               ].join('\n');
               try {
-                await Share.share({ message: statsText, title: 'LUZZY AI Stats' });
+                await Share.share({ message: statsText, title: t('activity.shareSubject') });
               } catch (e) {
                 logger.log('[Share] error', e);
               }
             }}
             testID="activity.share"
+            accessibilityRole="button"
+            accessibilityLabel={t('a11y.shareStats')}
+            hitSlop={touchHitSlop(40)}
           >
             <Share2 size={16} color={theme.colors.primary} />
           </TouchableOpacity>
@@ -349,6 +382,7 @@ export default function ActivityScreen() {
             style={[styles.resetButton, { backgroundColor: theme.colors.surface }]}
             onPress={() => resetToday()}
             testID="activity.reset"
+            hitSlop={touchHitSlop(40)}
             accessibilityRole="button"
           >
             <Text style={[styles.resetText, { color: theme.colors.primary }]}>{t('activity.reset')}</Text>
@@ -371,6 +405,9 @@ export default function ActivityScreen() {
             },
           ]}
           onPress={() => setChartType('bar')}
+          accessibilityRole="button"
+          accessibilityLabel={t('a11y.chartBar')}
+          accessibilityState={{ selected: chartType === 'bar' }}
         >
           <BarChart3 color={chartType === 'bar' ? '#FFFFFF' : theme.colors.text} size={18} />
         </TouchableOpacity>
@@ -382,6 +419,9 @@ export default function ActivityScreen() {
             },
           ]}
           onPress={() => setChartType('line')}
+          accessibilityRole="button"
+          accessibilityLabel={t('a11y.chartLine')}
+          accessibilityState={{ selected: chartType === 'line' }}
         >
           <TrendingUp color={chartType === 'line' ? '#FFFFFF' : theme.colors.text} size={18} />
         </TouchableOpacity>
@@ -393,6 +433,9 @@ export default function ActivityScreen() {
             },
           ]}
           onPress={() => setChartType('pie')}
+          accessibilityRole="button"
+          accessibilityLabel={t('a11y.chartPie')}
+          accessibilityState={{ selected: chartType === 'pie' }}
         >
           <PieChart color={chartType === 'pie' ? '#FFFFFF' : theme.colors.text} size={18} />
         </TouchableOpacity>
@@ -447,10 +490,10 @@ export default function ActivityScreen() {
           ) : (
             <View style={styles.webChartFallback}>
               <Text style={[styles.webChartText, { color: theme.colors.textSecondary }]}>
-                Charts not available on web
+                {t('activity.chartsWebUnavailable')}
               </Text>
               <Text style={[styles.webChartSubtext, { color: theme.colors.textSecondary }]}>
-                View statistics below
+                {t('activity.viewStatsBelow')}
               </Text>
             </View>
           )}
@@ -458,11 +501,23 @@ export default function ActivityScreen() {
 
         {renderPedometerCard()}
 
+        {summary.exercisesCompleted === 0 && summary.exerciseMinutes === 0 && summary.totalCalories === 0 ? (
+          <View style={[styles.emptyCard, { backgroundColor: theme.colors.surface }]}>
+            <EmptyState
+              icon={Activity}
+              title={t('activity.emptyTitle')}
+              message={t('activity.emptyMessage')}
+              actionLabel={t('activity.emptyAction')}
+              onAction={() => router.push('/(tabs)/exercises')}
+            />
+          </View>
+        ) : null}
+
         <View style={styles.statsGrid}>
           <StatCard
             title={t('activity.calories')}
             value={String(summary.totalCalories)}
-            subtitle={range === 'today' ? 'Total' : 'Total'}
+            subtitle={t('activity.total')}
             icon={Flame}
             accent={theme.colors.error}
             testID="activity.stat.calories"
@@ -481,7 +536,7 @@ export default function ActivityScreen() {
           <StatCard
             title={t('activity.exercisesCompleted')}
             value={String(summary.exercisesCompleted)}
-            subtitle={range === 'today' ? 'Today' : range === 'week' ? '7 days' : '30 days'}
+            subtitle={range === 'today' ? t('activity.today') : range === 'week' ? t('activity.last7') : t('activity.last30')}
             icon={Activity}
             accent={theme.colors.primary}
             testID="activity.stat.workouts"
@@ -577,13 +632,16 @@ export default function ActivityScreen() {
               placeholderTextColor={theme.colors.textSecondary}
               keyboardType="numeric"
               onSubmitEditing={handleConvert}
+              accessibilityLabel={t('activity.enterSteps')}
             />
-            <TouchableOpacity
+            <PressScale
               style={[styles.converterButton, { backgroundColor: theme.colors.primary }]}
               onPress={handleConvert}
+              accessibilityRole="button"
+              hitSlop={touchHitSlop(42)}
             >
               <Text style={styles.converterButtonText}>{t('activity.convert')}</Text>
-            </TouchableOpacity>
+            </PressScale>
           </View>
 
           {convertedKm !== null && convertedMeters !== null && (
@@ -628,6 +686,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
+  },
+  headerText: {
+    flex: 1,
+    minWidth: 0,
+    marginRight: 12,
   },
   title: {
     fontSize: 32,
@@ -683,6 +746,10 @@ const styles = StyleSheet.create({
   scrollContent: {
     paddingHorizontal: 20,
     paddingBottom: 28,
+  },
+  emptyCard: {
+    borderRadius: 18,
+    marginBottom: 12,
   },
   statsGrid: {
     flexDirection: 'row',
@@ -764,6 +831,12 @@ const styles = StyleSheet.create({
   },
   webChartSubtext: {
     fontSize: 12,
+  },
+  pedometerLoadingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
   },
   pedometerCard: {
     borderRadius: 18,

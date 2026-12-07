@@ -8,6 +8,7 @@ import {
   Animated,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { touchHitSlop } from '@/lib/a11y';
 import { router } from 'expo-router';
 import { Dumbbell, Timer, User, Flame, Clock, Trophy, ChevronRight } from 'lucide-react-native';
 
@@ -19,6 +20,7 @@ import { useActivity } from '@/contexts/ActivityContext';
 import { EXERCISES } from '@/data/exercises';
 import WeatherCard from '@/components/WeatherCard';
 import { StepsCard } from '@/components/StepsCard';
+import { PressScale } from '@/components/PressScale';
 
 
 export default function HomeScreen() {
@@ -48,11 +50,14 @@ export default function HomeScreen() {
           <Animated.View style={{ opacity: fadeAnim, transform: [{ translateY: slideAnim }] }}>
             <View style={styles.header}>
               <View style={styles.headerLeft}>
-                <Text style={[styles.greeting, { color: theme.colors.text }]}>{greeting}</Text>
-                <Text style={[styles.appName, { color: theme.colors.textSecondary }]}>LUZZY AI : SPORT & FITNESS</Text>
+                <Text style={[styles.greeting, { color: theme.colors.text }]} accessibilityRole="header">{greeting}</Text>
+                <Text style={[styles.appName, { color: theme.colors.textSecondary }]}>{t('home.appName')}</Text>
               </View>
               <TouchableOpacity
                 style={[styles.rankBadge, { backgroundColor: theme.colors.surface }]}
+                accessibilityRole="button"
+                accessibilityLabel={`${t('profile.rank')} ${rankInfo.rank.toUpperCase()}`}
+                hitSlop={touchHitSlop(32)}
                 onPress={() => router.push('/(tabs)/profile')}
               >
                 <Trophy size={16} color={rankInfo.rank === 'diamond' ? '#00CED1' : rankInfo.rank === 'gold' ? '#FFD700' : rankInfo.rank === 'silver' ? '#C0C0C0' : '#CD7F32'} />
@@ -92,12 +97,12 @@ export default function HomeScreen() {
 
             <StepsCard />
 
-            <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>{t('home.quickActions')}</Text>
+            <Text style={[styles.sectionTitle, { color: theme.colors.text }]} accessibilityRole="header">{t('home.quickActions')}</Text>
 
-            <TouchableOpacity
+            <PressScale
               style={[styles.actionCard, { backgroundColor: theme.colors.surface }]}
               onPress={() => router.push('/(tabs)/exercises')}
-              activeOpacity={0.8}
+              accessibilityRole="button"
             >
               <View style={[styles.actionIcon, { backgroundColor: theme.colors.primary + '15' }]}>
                 <Dumbbell size={22} color={theme.colors.primary} />
@@ -109,12 +114,13 @@ export default function HomeScreen() {
                 </Text>
               </View>
               <ChevronRight size={20} color={theme.colors.textSecondary} />
-            </TouchableOpacity>
+            </PressScale>
 
-            <TouchableOpacity
+            <PressScale
               style={[styles.actionCard, { backgroundColor: theme.colors.surface }]}
-              onPress={() => router.push('/(tabs)/timer')}
-              activeOpacity={0.8}
+              onPress={() => router.push('/timer')}
+              accessibilityRole="button"
+              accessibilityLabel={t('home.startTimer')}
             >
               <View style={[styles.actionIcon, { backgroundColor: '#3B82F615' }]}>
                 <Timer size={22} color="#3B82F6" />
@@ -122,16 +128,16 @@ export default function HomeScreen() {
               <View style={styles.actionContent}>
                 <Text style={[styles.actionTitle, { color: theme.colors.text }]}>{t('home.startTimer')}</Text>
                 <Text style={[styles.actionSubtitle, { color: theme.colors.textSecondary }]}>
-                  Chronomètre & minuteur
+                  {t('home.timerSubtitle')}
                 </Text>
               </View>
               <ChevronRight size={20} color={theme.colors.textSecondary} />
-            </TouchableOpacity>
+            </PressScale>
 
-            <TouchableOpacity
+            <PressScale
               style={[styles.actionCard, { backgroundColor: theme.colors.surface }]}
               onPress={() => router.push('/(tabs)/profile')}
-              activeOpacity={0.8}
+              accessibilityRole="button"
             >
               <View style={[styles.actionIcon, { backgroundColor: '#F59E0B15' }]}>
                 <User size={22} color="#F59E0B" />
@@ -139,11 +145,11 @@ export default function HomeScreen() {
               <View style={styles.actionContent}>
                 <Text style={[styles.actionTitle, { color: theme.colors.text }]}>{t('home.myProfile')}</Text>
                 <Text style={[styles.actionSubtitle, { color: theme.colors.textSecondary }]}>
-                  XP, rang & informations
+                  {t('home.profileSubtitle')}
                 </Text>
               </View>
               <ChevronRight size={20} color={theme.colors.textSecondary} />
-            </TouchableOpacity>
+            </PressScale>
 
             <View style={styles.bottomSpacer} />
           </Animated.View>

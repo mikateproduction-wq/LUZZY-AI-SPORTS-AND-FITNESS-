@@ -1,8 +1,9 @@
 import React, { useEffect } from 'react';
-import { View, ActivityIndicator, Platform } from 'react-native';
+import { View, ActivityIndicator, Platform, Text } from 'react-native';
 import { useRouter } from 'expo-router';
 
 import { useAuth } from '@/contexts/AuthContext';
+import { useLanguage } from '@/contexts/LanguageContext';
 import { useTheme } from '@/contexts/ThemeContext';
 import { storeSessionFromUrl } from '@/lib/authSession';
 import { logger } from '@/utils/logger';
@@ -14,6 +15,7 @@ import { logger } from '@/utils/logger';
  */
 export default function AuthCallbackScreen() {
   const router = useRouter();
+  const { t } = useLanguage();
   const { refreshProfile } = useAuth();
   const { theme } = useTheme();
 
@@ -44,6 +46,7 @@ export default function AuthCallbackScreen() {
   return (
     <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.colors.background }}>
       <ActivityIndicator size="large" color={theme.colors.primary} />
+      <Text style={{ marginTop: 14, color: theme.colors.textSecondary, fontSize: 14 }}>{t('common.loading')}</Text>
     </View>
   );
 }

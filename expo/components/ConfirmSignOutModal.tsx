@@ -4,24 +4,6 @@ import { Modal, Pressable, StyleSheet, Text, TouchableOpacity, View } from 'reac
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useTheme } from '@/contexts/ThemeContext';
 
-/** Textes de la confirmation de déconnexion. Français et anglais ; les autres langues suivent l'anglais. */
-const STRINGS = {
-  fr: {
-    title: 'Se déconnecter ?',
-    message: 'Vous devrez vous reconnecter avec Google pour accéder à votre compte.',
-    cancel: 'Annuler',
-    confirm: 'Se déconnecter',
-    busy: 'Déconnexion…',
-  },
-  en: {
-    title: 'Sign out?',
-    message: 'You will need to sign in with Google again to access your account.',
-    cancel: 'Cancel',
-    confirm: 'Sign out',
-    busy: 'Signing out…',
-  },
-} as const;
-
 interface ConfirmSignOutModalProps {
   visible: boolean;
   busy: boolean;
@@ -37,17 +19,16 @@ export function ConfirmSignOutModal({
   onCancel,
   onConfirm,
 }: ConfirmSignOutModalProps) {
-  const { language } = useLanguage();
+  const { t } = useLanguage();
   const { theme } = useTheme();
-  const s = language === 'fr' ? STRINGS.fr : STRINGS.en;
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
       <View style={styles.overlay}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={busy ? undefined : onCancel} />
+        <Pressable style={StyleSheet.absoluteFill} onPress={busy ? undefined : onCancel} accessible={false} />
         <View style={[styles.card, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}>
-          <Text style={[styles.title, { color: theme.colors.text }]}>{s.title}</Text>
-          <Text style={[styles.message, { color: theme.colors.textSecondary }]}>{s.message}</Text>
+          <Text style={[styles.title, { color: theme.colors.text }]} accessibilityRole="header">{t('signOutConfirm.title')}</Text>
+          <Text style={[styles.message, { color: theme.colors.textSecondary }]}>{t('signOutConfirm.message')}</Text>
 
           {errorMessage ? (
             <Text style={[styles.error, { color: theme.colors.error }]}>{errorMessage}</Text>
@@ -57,19 +38,23 @@ export function ConfirmSignOutModal({
             <TouchableOpacity
               style={[styles.button, { borderColor: theme.colors.border, backgroundColor: theme.colors.background }]}
               onPress={onCancel}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: busy }}
               disabled={busy}
               activeOpacity={0.7}
             >
-              <Text style={[styles.buttonText, { color: theme.colors.text }]}>{s.cancel}</Text>
+              <Text style={[styles.buttonText, { color: theme.colors.text }]}>{t('common.cancel')}</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
               style={[styles.button, styles.confirmButton, { backgroundColor: theme.colors.primary }]}
               onPress={onConfirm}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: busy, busy: busy }}
               disabled={busy}
               activeOpacity={0.7}
             >
-              <Text style={styles.confirmText}>{busy ? s.busy : s.confirm}</Text>
+              <Text style={styles.confirmText}>{busy ? t('signOutConfirm.busy') : t('auth.signOut')}</Text>
             </TouchableOpacity>
           </View>
         </View>

@@ -90,6 +90,7 @@ export default function AuthScreen() {
       <AuthBackground>
         <View style={styles.loading}>
           <ActivityIndicator size="large" color={SPINNER_COLOR} />
+          <Text style={styles.loadingText}>{tr('common.loading')}</Text>
         </View>
       </AuthBackground>
     );
@@ -167,6 +168,11 @@ export default function AuthScreen() {
 }
 
 const styles = StyleSheet.create({
+  loadingText: {
+    marginTop: 14,
+    color: SPINNER_COLOR,
+    fontSize: 14,
+  },
   loading: {
     flex: 1,
     alignItems: 'center',

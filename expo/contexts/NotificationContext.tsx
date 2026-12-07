@@ -118,7 +118,11 @@ Notifications.setNotificationHandler({
 
 export const [NotificationProvider, useNotifications] = createContextHook(() => {
   const { profile } = useProfile();
-  const { language } = useLanguage();
+  const { language, t } = useLanguage();
+  const translateRef = useRef(t);
+  useEffect(() => {
+    translateRef.current = t;
+  }, [t]);
   const [prefs, setPrefs] = useState<NotifPreferences>(DEFAULT_PREFS);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [permissionGranted, setPermissionGranted] = useState<boolean>(false);
@@ -280,9 +284,9 @@ export const [NotificationProvider, useNotifications] = createContextHook(() => 
       const granted = await requestPermission();
       if (!granted) {
         Alert.alert(
-          'Permission requise',
-          'Les notifications nécessitent votre autorisation. Activez-les dans les paramètres.',
-          [{ text: 'OK' }]
+          translateRef.current('notifications.permissionTitle'),
+          translateRef.current('notifications.permissionBody'),
+          [{ text: translateRef.current('common.ok') }]
         );
         return false;
       }

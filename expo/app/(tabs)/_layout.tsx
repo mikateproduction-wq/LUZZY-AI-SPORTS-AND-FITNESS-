@@ -1,5 +1,5 @@
 import { Tabs } from "expo-router";
-import { Home, Dumbbell, Timer, Activity, Sparkles, Settings, User } from "lucide-react-native";
+import { Home, Dumbbell, Activity, Sparkles, User } from "lucide-react-native";
 import React from "react";
 
 import { useTheme } from "@/contexts/ThemeContext";
@@ -37,10 +37,7 @@ export default function TabLayout() {
       />
       <Tabs.Screen
         name="timer"
-        options={{
-          title: t("tabs.timer"),
-          tabBarIcon: ({ color, size }) => <Timer color={color} size={size} />,
-        }}
+        options={{ href: null }}
       />
       <Tabs.Screen
         name="coach"
@@ -65,10 +62,7 @@ export default function TabLayout() {
       />
       <Tabs.Screen
         name="settings"
-        options={{
-          title: t("tabs.settings"),
-          tabBarIcon: ({ color, size }) => <Settings color={color} size={size} />,
-        }}
+        options={{ href: null }}
       />
     </Tabs>
   );

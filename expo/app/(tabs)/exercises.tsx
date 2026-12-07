@@ -11,6 +11,7 @@ import {
   Modal,
   FlatList,
   type GestureResponderEvent,
+  type ListViewToken,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
@@ -22,14 +23,25 @@ import { useQuery } from '@tanstack/react-query';
 import { fetchExerciseCatalog } from '@/lib/catalog';
 import { useTheme } from '@/contexts/ThemeContext';
 import { useLanguage } from '@/contexts/LanguageContext';
+import type { Key as TranslationKey } from '@/constants/i18n';
 import { getExerciseTranslation } from '@/data/exerciseTranslations';
 import { Exercise, ExerciseCategory, FitnessLevel } from '@/types/fitness';
 import { SPORTS, SPORT_NAMES } from '@/constants/sports';
 import { useResponsive } from '@/hooks/useResponsive';
 import { getGridItemWidth } from '@/lib/responsive';
+import { touchHitSlop } from '@/lib/a11y';
+import { EmptyState } from '@/components/EmptyState';
+import { AnimatedReveal } from '@/components/AnimatedReveal';
+import { PressScale } from '@/components/PressScale';
+import { SkeletonRow } from '@/components/SkeletonRow';
 
 const SPORT_GRID_GAP = 10;
 const SCREEN_HORIZONTAL_PADDING = 16;
+const SKELETON_ROW_COUNT = 6;
+/** Décalage entre deux lignes de la cascade initiale, et nombre maximal de lignes décalées. */
+const REVEAL_STAGGER_MS = 40;
+const REVEAL_MAX_STAGGER_ROWS = 8;
+const ROW_VIEWABILITY_CONFIG = { itemVisiblePercentThreshold: 30 };
 
 function getDailyChallenges(catalog: Exercise[]) {
   const now = new Date();
@@ -43,20 +55,68 @@ function getDailyChallenges(catalog: Exercise[]) {
   return shuffled.slice(0, 3);
 }
 
-const LEVELS: { id: FitnessLevel | 'all'; name: string }[] = [
-  { id: 'all', name: 'Tous niveaux' },
-  { id: 'beginner', name: 'Débutant' },
-  { id: 'intermediate', name: 'Intermédiaire' },
-  { id: 'expert', name: 'Expert' },
+const LEVELS: { id: FitnessLevel | 'all'; nameKey: TranslationKey }[] = [
+  { id: 'all', nameKey: 'exercises.levelAll' },
+  { id: 'beginner', nameKey: 'profile.fitnessLevel.beginner' },
+  { id: 'intermediate', nameKey: 'profile.fitnessLevel.intermediate' },
+  { id: 'expert', nameKey: 'profile.fitnessLevel.expert' },
 ];
 
-const CATEGORIES: { id: ExerciseCategory | 'all'; name: string; icon: typeof Target }[] = [
-  { id: 'all', name: 'Tous', icon: Target },
-  { id: 'cardio', name: 'Cardio', icon: Zap },
-  { id: 'strength', name: 'Force', icon: Target },
-  { id: 'yoga', name: 'Yoga', icon: Heart },
-  { id: 'stretching', name: 'Mobilité', icon: Wind },
+const CATEGORIES: { id: ExerciseCategory | 'all'; nameKey: TranslationKey; icon: typeof Target }[] = [
+  { id: 'all', nameKey: 'exercises.categoryAll', icon: Target },
+  { id: 'cardio', nameKey: 'exercises.categoryCardio', icon: Zap },
+  { id: 'strength', nameKey: 'exercises.categoryStrength', icon: Target },
+  { id: 'yoga', nameKey: 'exercises.categoryYoga', icon: Heart },
+  { id: 'stretching', nameKey: 'exercises.categoryMobility', icon: Wind },
 ];
+
+interface ExerciseRowProps {
+  exercise: Exercise;
+  revealed: boolean;
+  revealDelay: number;
+}
+
+function ExerciseRow({ exercise, revealed, revealDelay }: ExerciseRowProps) {
+  const { theme } = useTheme();
+  const { language, t } = useLanguage();
+  // Une ligne déjà révélée puis remontée par la liste virtualisée s'affiche sans rejouer l'animation.
+  const [revealedAtMount] = useState<boolean>(revealed);
+
+  const translation = getExerciseTranslation(exercise.id, language);
+  const displayName = translation?.name ?? exercise.name;
+  const displayMuscles = translation?.targetMuscles ?? exercise.targetMuscles;
+  const levelDots = exercise.difficulty === 'beginner' ? 1 : exercise.difficulty === 'intermediate' ? 2 : 3;
+
+  return (
+    <AnimatedReveal delay={revealDelay} play={revealed} instant={revealedAtMount}>
+      <PressScale
+        style={[styles.exerciseCard, { borderBottomColor: theme.colors.border }]}
+        onPress={() => router.push(`/exercise/${exercise.id}` as any)}
+        accessibilityRole="button"
+        testID={`exercise.card.${exercise.id}`}
+      >
+        <Image source={{ uri: exercise.imageUrl }} style={styles.exerciseThumb} resizeMode="cover" accessible={false} />
+        <View style={styles.exerciseContent}>
+          <Text style={[styles.exerciseName, { color: theme.colors.text }]} numberOfLines={1}>{displayName}</Text>
+          <Text style={[styles.exerciseMeta, { color: theme.colors.textSecondary }]} numberOfLines={1}>
+            {exercise.duration} min · {t('exercise.musclesCount', { count: String(displayMuscles.length) })}
+          </Text>
+          <View style={styles.boltsRow}>
+            {[1, 2, 3].map((i) => (
+              <Zap
+                key={i}
+                size={13}
+                color={i <= levelDots ? theme.colors.primary : theme.colors.border}
+                fill={i <= levelDots ? theme.colors.primary : 'transparent'}
+              />
+            ))}
+          </View>
+        </View>
+        <ChevronRight size={18} color={theme.colors.textSecondary} />
+      </PressScale>
+    </AnimatedReveal>
+  );
+}
 
 export default function ExercisesScreen() {
   const { theme, themeOpacity } = useTheme();
@@ -122,11 +182,32 @@ export default function ExercisesScreen() {
     ]).start();
   }, [selectedCategory, selectedLevel, selectedSport, searchQuery, listFade, listSlide]);
 
+  // Lignes déjà révélées, avec leur délai. Une ligne n'est révélée qu'une fois :
+  // son retour dans la liste ne rejoue pas l'animation.
+  const [revealedRows, setRevealedRows] = useState<ReadonlyMap<string, number>>(() => new Map());
+  // Passe à vrai dès que l'utilisateur fait défiler : les lignes qui entrent ensuite n'attendent pas la cascade.
+  const scrolledRef = useRef(false);
+
+  const onViewableItemsChanged = useCallback(({ viewableItems }: { viewableItems: ListViewToken[] }) => {
+    setRevealedRows((previous) => {
+      let next: Map<string, number> | null = null;
+      for (const token of viewableItems) {
+        const index = token.index;
+        if (!token.isViewable || index === undefined || previous.has(token.item.id)) continue;
+        if (next?.has(token.item.id)) continue;
+        next ??= new Map(previous);
+        const delay = scrolledRef.current ? 0 : Math.min(index, REVEAL_MAX_STAGGER_ROWS) * REVEAL_STAGGER_MS;
+        next.set(token.item.id, delay);
+      }
+      return next ?? previous;
+    });
+  }, []);
+
   return (
     <Animated.View style={{ flex: 1, opacity: themeOpacity }}>
       <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]} edges={['top']}>
         <View style={styles.header}>
-          <Text style={[styles.title, { color: theme.colors.text }]} numberOfLines={1}>{t('exercises.homeTitle')}</Text>
+          <Text style={[styles.title, { color: theme.colors.text }]} numberOfLines={2} accessibilityRole="header">{t('exercises.homeTitle')}</Text>
           <View style={styles.headerBadges}>
             <View style={styles.flameBadge}>
               <Flame size={16} color="#FF4D4D" fill="#FF4D4D" />
@@ -143,6 +224,7 @@ export default function ExercisesScreen() {
             <TextInput
               style={[styles.searchInput, { color: theme.colors.text }]}
               placeholder={t('exercises.searchPlaceholder')}
+              accessibilityLabel={t('exercises.searchPlaceholder')}
               placeholderTextColor={theme.colors.textSecondary}
               value={searchQuery}
               onChangeText={setSearchQuery}
@@ -152,7 +234,7 @@ export default function ExercisesScreen() {
         </View>
 
         <View style={styles.sportSection}>
-          <TouchableOpacity
+          <PressScale
             style={[
               styles.sportPickerBtn,
               {
@@ -161,25 +243,28 @@ export default function ExercisesScreen() {
               },
             ]}
             onPress={() => setShowSportPicker(true)}
-            activeOpacity={0.82}
+            hitSlop={touchHitSlop(46)}
+            accessibilityRole="button"
           >
             <View style={[styles.sportIconBubble, { backgroundColor: selectedSport ? theme.colors.primary + '18' : theme.colors.background }]}> 
               <Medal size={15} color={selectedSport ? theme.colors.primary : theme.colors.textSecondary} />
             </View>
             <Text style={[styles.sportPickerText, { color: selectedSport ? theme.colors.primary : theme.colors.text }]}>
-              {selectedSport ? getSportName(selectedSport) : 'Exercices par sport'}
+              {selectedSport ? getSportName(selectedSport) : t('exercises.bySport')}
             </Text>
             {selectedSport ? (
               <TouchableOpacity
                 onPress={(e: GestureResponderEvent) => { e.stopPropagation(); setSelectedSport(null); }}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                accessibilityRole="button"
+                accessibilityLabel={t('a11y.clearSport')}
+                hitSlop={touchHitSlop(14)}
               >
                 <X size={14} color={theme.colors.textSecondary} />
               </TouchableOpacity>
             ) : (
               <ChevronRight size={16} color={theme.colors.textSecondary} />
             )}
-          </TouchableOpacity>
+          </PressScale>
         </View>
 
         <Modal visible={showSportPicker} animationType="slide" transparent onRequestClose={() => setShowSportPicker(false)}>
@@ -197,10 +282,16 @@ export default function ExercisesScreen() {
               <View style={styles.modalHandle} />
               <View style={styles.modalHeader}>
                 <View>
-                  <Text style={[styles.modalTitle, { color: theme.colors.text }]}>{t('exercises.pickSport')}</Text>
+                  <Text style={[styles.modalTitle, { color: theme.colors.text }]} accessibilityRole="header">{t('exercises.pickSport')}</Text>
                   <Text style={[styles.modalSubtitle, { color: theme.colors.textSecondary }]}>{t('exercises.pickSportDesc')}</Text>
                 </View>
-                <TouchableOpacity onPress={() => setShowSportPicker(false)} style={[styles.modalClose, { backgroundColor: theme.colors.surface }]}>
+                <TouchableOpacity
+                  onPress={() => setShowSportPicker(false)}
+                  style={[styles.modalClose, { backgroundColor: theme.colors.surface }]}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('common.close')}
+                  hitSlop={touchHitSlop(38)}
+                >
                   <X size={20} color={theme.colors.text} />
                 </TouchableOpacity>
               </View>
@@ -229,6 +320,8 @@ export default function ExercisesScreen() {
                         setShowSportPicker(false);
                       }}
                       activeOpacity={0.82}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: isActive }}
                     >
                       <Text style={styles.sportEmoji}>{sport.emoji}</Text>
                       <Text style={[styles.sportName, { color: isActive ? theme.colors.primary : theme.colors.text }]} numberOfLines={2}>
@@ -257,15 +350,15 @@ export default function ExercisesScreen() {
               const tr = getExerciseTranslation(ch.id, language);
               const name = tr?.name ?? ch.name;
               return (
-                <TouchableOpacity
+                <PressScale
                   key={ch.id}
                   style={[styles.challengeCard, { width: challengeCardWidth, backgroundColor: theme.colors.surface, borderColor: '#F59E0B30' }]}
                   onPress={() => router.push(`/exercise/${ch.id}` as any)}
-                  activeOpacity={0.86}
+                  accessibilityRole="button"
                   testID={`challenge.${ch.id}`}
                 >
                   <View style={styles.challengeImageWrap}>
-                    <Image source={{ uri: ch.imageUrl }} style={styles.challengeImg} />
+                    <Image source={{ uri: ch.imageUrl }} style={styles.challengeImg} accessible={false} />
                     <LinearGradient colors={['transparent', 'rgba(0,0,0,0.48)']} style={styles.challengeGradient} />
                   </View>
                   <View style={styles.challengeCardBody}>
@@ -281,7 +374,7 @@ export default function ExercisesScreen() {
                       </View>
                     </View>
                   </View>
-                </TouchableOpacity>
+                </PressScale>
               );
             })}
           </ScrollView>
@@ -307,10 +400,13 @@ export default function ExercisesScreen() {
                   },
                 ]}
                 onPress={() => setSelectedLevel(level.id)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: isSelected }}
+                hitSlop={touchHitSlop(34)}
                 testID={`exercises.level.${level.id}`}
                 activeOpacity={0.84}
               >
-                <Text style={[styles.categoryText, { color: isSelected ? '#FFFFFF' : theme.colors.text }]}>{level.name}</Text>
+                <Text style={[styles.categoryText, { color: isSelected ? '#FFFFFF' : theme.colors.text }]}>{t(level.nameKey)}</Text>
               </TouchableOpacity>
             );
           })}
@@ -337,66 +433,66 @@ export default function ExercisesScreen() {
                   },
                 ]}
                 onPress={() => setSelectedCategory(category.id)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: isSelected }}
+                hitSlop={touchHitSlop(34)}
                 testID={`exercises.category.${category.id}`}
                 activeOpacity={0.84}
               >
                 <Icon color={isSelected ? '#FFFFFF' : theme.colors.text} size={17} />
-                <Text style={[styles.categoryText, { color: isSelected ? '#FFFFFF' : theme.colors.text }]}>{category.name}</Text>
+                <Text style={[styles.categoryText, { color: isSelected ? '#FFFFFF' : theme.colors.text }]}>{t(category.nameKey)}</Text>
               </TouchableOpacity>
             );
           })}
         </ScrollView>
 
-        <Animated.ScrollView
-          style={styles.exercisesList}
-          contentContainerStyle={styles.exercisesContent}
-          showsVerticalScrollIndicator={false}
-        >
-          <Animated.View style={{ opacity: listFade, transform: [{ translateY: listSlide }] }}>
-            {filteredExercises.map((exercise) => {
-              const translation = getExerciseTranslation(exercise.id, language);
-              const displayName = translation?.name ?? exercise.name;
-              const displayMuscles = translation?.targetMuscles ?? exercise.targetMuscles;
-              const difficultyColor =
-                exercise.difficulty === 'beginner'
-                  ? theme.colors.success
-                  : exercise.difficulty === 'intermediate'
-                  ? theme.colors.warning
-                  : theme.colors.error;
-
-              const levelDots = exercise.difficulty === 'beginner' ? 1 : exercise.difficulty === 'intermediate' ? 2 : 3;
-
-              return (
-                <TouchableOpacity
-                  key={exercise.id}
-                  style={[styles.exerciseCard, { borderBottomColor: theme.colors.border }]}
-                  onPress={() => router.push(`/exercise/${exercise.id}` as any)}
-                  activeOpacity={0.7}
-                  testID={`exercise.card.${exercise.id}`}
-                >
-                  <Image source={{ uri: exercise.imageUrl }} style={styles.exerciseThumb} resizeMode="cover" />
-                  <View style={styles.exerciseContent}>
-                    <Text style={[styles.exerciseName, { color: theme.colors.text }]} numberOfLines={1}>{displayName}</Text>
-                    <Text style={[styles.exerciseMeta, { color: theme.colors.textSecondary }]} numberOfLines={1}>
-                      {exercise.duration} min · {displayMuscles.length} muscles ciblés
-                    </Text>
-                    <View style={styles.boltsRow}>
-                      {[1, 2, 3].map((i) => (
-                        <Zap
-                          key={i}
-                          size={13}
-                          color={i <= levelDots ? theme.colors.primary : theme.colors.border}
-                          fill={i <= levelDots ? theme.colors.primary : 'transparent'}
-                        />
-                      ))}
-                    </View>
-                  </View>
-                  <ChevronRight size={18} color={theme.colors.textSecondary} />
-                </TouchableOpacity>
-              );
-            })}
-          </Animated.View>
-        </Animated.ScrollView>
+        <Animated.View style={{ flex: 1, opacity: listFade, transform: [{ translateY: listSlide }] }}>
+          {catalogQuery.isPending ? (
+            <View
+              style={[styles.exercisesList, styles.exercisesContent]}
+              accessibilityRole="progressbar"
+              accessibilityLabel={t('common.loading')}
+            >
+              {Array.from({ length: SKELETON_ROW_COUNT }, (_, index) => (
+                <SkeletonRow key={index} />
+              ))}
+            </View>
+          ) : (
+            <FlatList
+              data={filteredExercises}
+              keyExtractor={(exercise) => exercise.id}
+              renderItem={({ item }) => (
+                <ExerciseRow
+                  exercise={item}
+                  revealed={revealedRows.has(item.id)}
+                  revealDelay={revealedRows.get(item.id) ?? 0}
+                />
+              )}
+              style={styles.exercisesList}
+              contentContainerStyle={styles.exercisesContent}
+              showsVerticalScrollIndicator={false}
+              onScrollBeginDrag={() => {
+                scrolledRef.current = true;
+              }}
+              onViewableItemsChanged={onViewableItemsChanged}
+              viewabilityConfig={ROW_VIEWABILITY_CONFIG}
+              ListEmptyComponent={
+                <EmptyState
+                  icon={Search}
+                  title={t('exercises.emptyTitle')}
+                  message={t('exercises.emptyMessage')}
+                  actionLabel={t('exercises.resetFilters')}
+                  onAction={() => {
+                    setSelectedCategory('all');
+                    setSelectedLevel('all');
+                    setSearchQuery('');
+                    setSelectedSport(null);
+                  }}
+                />
+              }
+            />
+          )}
+        </Animated.View>
       </SafeAreaView>
     </Animated.View>
   );

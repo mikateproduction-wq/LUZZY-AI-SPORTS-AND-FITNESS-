@@ -16,6 +16,7 @@ import { useTheme } from '@/contexts/ThemeContext';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { requestUserLocation, geocodeCityName, type ResolvedLocation } from '@/services/locationService';
 import { fetchWeather, getWeatherInfo, type WeatherData } from '@/services/weatherService';
+import { touchHitSlop } from '@/lib/a11y';
 import { logger } from '@/utils/logger';
 import { sanitizeCity } from '@/utils/validation';
 
@@ -87,7 +88,7 @@ export default function WeatherCard() {
         <View style={styles.loadingRow}>
           <ActivityIndicator size="small" color={theme.colors.primary} />
           <Text style={[styles.loadingText, { color: theme.colors.textSecondary }]}>
-            Localisation en cours…
+            {t('weather.locating')}
           </Text>
         </View>
       </View>
@@ -101,7 +102,7 @@ export default function WeatherCard() {
           <View style={styles.fallbackRow}>
             <MapPin size={16} color={theme.colors.textSecondary} />
             <Text style={[styles.fallbackText, { color: theme.colors.textSecondary }]}>
-              {status === 'denied' ? 'Localisation refusée' : 'Météo indisponible'}
+              {status === 'denied' ? t('weather.locationDenied') : t('weather.unavailable')}
             </Text>
           </View>
           <Text style={[styles.fallbackHelper, { color: theme.colors.textSecondary }]}>{t('weather.fallbackHelper')}</Text>
@@ -109,6 +110,8 @@ export default function WeatherCard() {
             style={[styles.manualCityBtn, { backgroundColor: theme.colors.primary }]}
             onPress={() => setShowCityModal(true)}
             activeOpacity={0.82}
+            hitSlop={touchHitSlop(44)}
+            accessibilityRole="button"
           >
             <Pencil size={14} color="#FFFFFF" />
             <Text style={styles.manualCityBtnText}>{t('weather.enterCityButton')}</Text>
@@ -134,7 +137,9 @@ export default function WeatherCard() {
           <TouchableOpacity
             style={[styles.editCityBtn, { backgroundColor: theme.colors.background }]}
             onPress={() => setShowCityModal(true)}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            hitSlop={touchHitSlop(30)}
+            accessibilityRole="button"
+            accessibilityLabel={t('a11y.editCity')}
             activeOpacity={0.75}
           >
             <Pencil size={13} color={theme.colors.textSecondary} />
@@ -147,7 +152,7 @@ export default function WeatherCard() {
             <Text style={[styles.temp, { color: theme.colors.text }]}>{weather.temp}°C</Text>
             <Text style={[styles.condition, { color: info.color }]}>{t(info.labelKey)}</Text>
             <Text style={[styles.feels, { color: theme.colors.textSecondary }]}>
-              Ressenti {weather.feelsLike}°
+              {t('weather.feelsLike', { value: String(weather.feelsLike) })}
             </Text>
           </View>
           <View style={styles.statsCol}>
@@ -179,8 +184,13 @@ export default function WeatherCard() {
         >
           <View style={[styles.modalCard, { backgroundColor: theme.colors.surface }]}>
             <View style={styles.modalHeader}>
-              <Text style={[styles.modalTitle, { color: theme.colors.text }]}>{t('weather.enterCityTitle')}</Text>
-              <TouchableOpacity onPress={() => setShowCityModal(false)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+              <Text style={[styles.modalTitle, { color: theme.colors.text }]} accessibilityRole="header">{t('weather.enterCityTitle')}</Text>
+              <TouchableOpacity
+                onPress={() => setShowCityModal(false)}
+                hitSlop={touchHitSlop(20)}
+                accessibilityRole="button"
+                accessibilityLabel={t('common.close')}
+              >
                 <X size={20} color={theme.colors.textSecondary} />
               </TouchableOpacity>
             </View>
@@ -188,6 +198,7 @@ export default function WeatherCard() {
             <TextInput
               style={[styles.modalInput, { backgroundColor: theme.colors.background, color: theme.colors.text, borderColor: theme.colors.border }]}
               placeholder={t('weather.cityPlaceholder')}
+              accessibilityLabel={t('weather.cityPlaceholder')}
               placeholderTextColor={theme.colors.textSecondary}
               value={cityInput}
               onChangeText={setCityInput}
@@ -199,6 +210,9 @@ export default function WeatherCard() {
             <TouchableOpacity
               style={[styles.modalBtn, { backgroundColor: theme.colors.primary, opacity: cityInput.trim() ? 1 : 0.5 }]}
               onPress={handleManualCity}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: !cityInput.trim() || cityLoading }}
+              hitSlop={touchHitSlop(42)}
               disabled={!cityInput.trim() || cityLoading}
               activeOpacity={0.85}
             >

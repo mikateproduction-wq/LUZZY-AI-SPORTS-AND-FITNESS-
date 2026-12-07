@@ -20,53 +20,7 @@ import {
 import { clearSession } from '@/lib/authSession';
 import { logger } from '@/utils/logger';
 
-/** Textes de la suppression de compte. Français et anglais ; les autres langues suivent l'anglais. */
-const STRINGS = {
-  fr: {
-    title: 'Supprimer mon compte',
-    warning:
-      'Cette action est définitive et irréversible. Elle efface votre profil, votre pseudo (qui redevient disponible), votre XP et l\'historique lié à votre compte. Certaines données peuvent être conservées temporairement lorsque la loi l\'exige.',
-    intro: 'Pour confirmer, retapez exactement votre prénom, votre nom et l\'adresse email de votre compte.',
-    firstName: 'Prénom',
-    lastName: 'Nom',
-    email: 'Adresse email du compte',
-    emailUnavailable:
-      'Impossible de vérifier votre adresse email sur cet appareil. Reconnectez-vous puis réessayez.',
-    cancel: 'Annuler',
-    confirm: 'Supprimer définitivement',
-    submitting: 'Suppression…',
-    errNetwork: 'Connexion impossible. Vérifiez votre réseau puis réessayez.',
-    errMismatch: 'Les informations saisies ne correspondent pas à votre compte. Vérifiez-les et réessayez.',
-    errUnauthorized: 'Votre session a expiré. Reconnectez-vous puis réessayez.',
-    errServer: 'La suppression a échoué côté serveur. Réessayez plus tard.',
-    successTitle: 'Compte supprimé',
-    successBody: 'Votre compte et les données associées ont été supprimés. Vous êtes déconnecté.',
-    close: 'Fermer',
-  },
-  en: {
-    title: 'Delete my account',
-    warning:
-      'This action is permanent and cannot be undone. It erases your profile, your pseudo (which becomes available again), your XP and the history linked to your account. Some data may be kept temporarily where the law requires it.',
-    intro: 'To confirm, type exactly your first name, last name and the email address of your account.',
-    firstName: 'First name',
-    lastName: 'Last name',
-    email: 'Account email address',
-    emailUnavailable:
-      'Your email address cannot be verified on this device. Sign in again and retry.',
-    cancel: 'Cancel',
-    confirm: 'Delete permanently',
-    submitting: 'Deleting…',
-    errNetwork: 'Connection failed. Check your network and retry.',
-    errMismatch: 'The details entered do not match your account. Check them and retry.',
-    errUnauthorized: 'Your session has expired. Sign in again and retry.',
-    errServer: 'Deletion failed on the server. Please retry later.',
-    successTitle: 'Account deleted',
-    successBody: 'Your account and related data have been deleted. You are signed out.',
-    close: 'Close',
-  },
-} as const;
-
-type Strings = (typeof STRINGS)['fr'] | (typeof STRINGS)['en'];
+type Translate = ReturnType<typeof useLanguage>['t'];
 
 export interface DeleteAccountExpected {
   firstName: string;
@@ -85,23 +39,22 @@ interface DeleteAccountModalProps {
 
 type Phase = 'form' | 'submitting' | 'success';
 
-function failureMessage(s: Strings, reason: AccountDeletionFailure): string {
+function failureMessage(t: Translate, reason: AccountDeletionFailure): string {
   switch (reason) {
     case 'network':
-      return s.errNetwork;
+      return t('deleteAccount.errNetwork');
     case 'confirmation_mismatch':
-      return s.errMismatch;
+      return t('deleteAccount.errMismatch');
     case 'unauthorized':
-      return s.errUnauthorized;
+      return t('deleteAccount.errUnauthorized');
     case 'server':
-      return s.errServer;
+      return t('deleteAccount.errServer');
   }
 }
 
 export function DeleteAccountModal({ visible, expected, onClose, onFinished }: DeleteAccountModalProps) {
-  const { language } = useLanguage();
+  const { t } = useLanguage();
   const { theme } = useTheme();
-  const s: Strings = language === 'fr' ? STRINGS.fr : STRINGS.en;
 
   const [firstInput, setFirstInput] = useState('');
   const [lastInput, setLastInput] = useState('');
@@ -139,7 +92,7 @@ export function DeleteAccountModal({ visible, expected, onClose, onFinished }: D
       email: emailInput,
     });
     if (!result.ok) {
-      setErrorMessage(failureMessage(s, result.reason));
+      setErrorMessage(failureMessage(t, result.reason));
       setPhase('form');
       return;
     }
@@ -164,50 +117,57 @@ export function DeleteAccountModal({ visible, expected, onClose, onFinished }: D
       onRequestClose={busy ? undefined : onClose}
     >
       <View style={styles.overlay}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={busy ? undefined : onClose} />
+        <Pressable style={StyleSheet.absoluteFill} onPress={busy ? undefined : onClose} accessible={false} />
         <View style={[styles.card, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}>
           {phase === 'success' ? (
             <>
-              <Text style={[styles.title, { color: theme.colors.text }]}>{s.successTitle}</Text>
-              <Text style={[styles.body, { color: theme.colors.textSecondary }]}>{s.successBody}</Text>
+              <Text style={[styles.title, { color: theme.colors.text }]} accessibilityRole="header">{t('deleteAccount.successTitle')}</Text>
+              <Text style={[styles.body, { color: theme.colors.textSecondary }]}>{t('deleteAccount.successBody')}</Text>
               <TouchableOpacity
                 style={[styles.button, styles.confirmButton, { backgroundColor: theme.colors.primary }]}
                 onPress={handleFinished}
+                accessibilityRole="button"
                 activeOpacity={0.7}
               >
-                <Text style={styles.confirmText}>{s.close}</Text>
+                <Text style={styles.confirmText}>{t('common.close')}</Text>
               </TouchableOpacity>
             </>
           ) : (
             <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-              <Text style={[styles.title, { color: theme.colors.error }]}>{s.title}</Text>
-              <Text style={[styles.body, { color: theme.colors.text }]}>{s.warning}</Text>
-              <Text style={[styles.body, { color: theme.colors.textSecondary }]}>{s.intro}</Text>
+              <Text style={[styles.title, { color: theme.colors.error }]} accessibilityRole="header">{t('deleteAccount.title')}</Text>
+              <Text style={[styles.body, { color: theme.colors.text }]}>{t('deleteAccount.warning')}</Text>
+              <Text style={[styles.body, { color: theme.colors.textSecondary }]}>{t('deleteAccount.intro')}</Text>
 
-              <Text style={[styles.label, { color: theme.colors.text }]}>{s.firstName}</Text>
+              <Text style={[styles.label, { color: theme.colors.text }]}>{t('form.firstName')}</Text>
               <TextInput
                 style={[styles.input, { backgroundColor: theme.colors.background, color: theme.colors.text, borderColor: theme.colors.border }]}
                 value={firstInput}
+                accessibilityLabel={t('form.firstName')}
+                accessibilityHint={t('a11y.requiredField')}
                 onChangeText={setFirstInput}
                 editable={!busy}
                 autoCorrect={false}
                 autoCapitalize="words"
               />
 
-              <Text style={[styles.label, { color: theme.colors.text }]}>{s.lastName}</Text>
+              <Text style={[styles.label, { color: theme.colors.text }]}>{t('form.lastName')}</Text>
               <TextInput
                 style={[styles.input, { backgroundColor: theme.colors.background, color: theme.colors.text, borderColor: theme.colors.border }]}
                 value={lastInput}
+                accessibilityLabel={t('form.lastName')}
+                accessibilityHint={t('a11y.requiredField')}
                 onChangeText={setLastInput}
                 editable={!busy}
                 autoCorrect={false}
                 autoCapitalize="words"
               />
 
-              <Text style={[styles.label, { color: theme.colors.text }]}>{s.email}</Text>
+              <Text style={[styles.label, { color: theme.colors.text }]}>{t('deleteAccount.email')}</Text>
               <TextInput
                 style={[styles.input, { backgroundColor: theme.colors.background, color: theme.colors.text, borderColor: theme.colors.border }]}
                 value={emailInput}
+                accessibilityLabel={t('deleteAccount.email')}
+                accessibilityHint={t('a11y.requiredField')}
                 onChangeText={setEmailInput}
                 editable={!busy && emailKnown}
                 autoCorrect={false}
@@ -217,7 +177,7 @@ export function DeleteAccountModal({ visible, expected, onClose, onFinished }: D
               />
 
               {!emailKnown ? (
-                <Text style={[styles.body, { color: theme.colors.error }]}>{s.emailUnavailable}</Text>
+                <Text style={[styles.body, { color: theme.colors.error }]}>{t('deleteAccount.emailUnavailable')}</Text>
               ) : null}
 
               {errorMessage ? (
@@ -228,10 +188,11 @@ export function DeleteAccountModal({ visible, expected, onClose, onFinished }: D
                 <TouchableOpacity
                   style={[styles.button, { borderColor: theme.colors.border, backgroundColor: theme.colors.background }]}
                   onPress={onClose}
+                  accessibilityRole="button"
                   disabled={busy}
                   activeOpacity={0.7}
                 >
-                  <Text style={[styles.buttonText, { color: theme.colors.text }]}>{s.cancel}</Text>
+                  <Text style={[styles.buttonText, { color: theme.colors.text }]}>{t('common.cancel')}</Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity
@@ -241,10 +202,12 @@ export function DeleteAccountModal({ visible, expected, onClose, onFinished }: D
                     { backgroundColor: canConfirm ? theme.colors.error : theme.colors.border },
                   ]}
                   onPress={handleConfirm}
+                  accessibilityRole="button"
+                  accessibilityState={{ disabled: !canConfirm, busy: busy }}
                   disabled={!canConfirm}
                   activeOpacity={0.7}
                 >
-                  <Text style={styles.confirmText}>{busy ? s.submitting : s.confirm}</Text>
+                  <Text style={styles.confirmText}>{busy ? t('deleteAccount.submitting') : t('deleteAccount.confirm')}</Text>
                 </TouchableOpacity>
               </View>
             </ScrollView>

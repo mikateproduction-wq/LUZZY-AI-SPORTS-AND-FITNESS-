@@ -1,8 +1,9 @@
 import createContextHook from '@nkzw/create-context-hook';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { getAccessToken, getAuthUserId, fetchOwnProfile, type ProfileRow } from '@/lib/supabase';
 import { signInWithGoogle, signOutSupabase } from '@/lib/authSession';
+import { useLanguage } from '@/contexts/LanguageContext';
 import { logger } from '@/utils/logger';
 
 export type AuthUser = {
@@ -11,10 +12,13 @@ export type AuthUser = {
   name: string | null;
 };
 
-const SIGN_IN_FAILED_MESSAGE = 'Connexion impossible. Réessayez.';
-const PROFILE_LOAD_FAILED_MESSAGE = 'Impossible de charger votre profil. Vérifiez votre connexion.';
-
 export const [AuthProvider, useAuth] = createContextHook(() => {
+  const { t } = useLanguage();
+  // Référence stable : les messages suivent la langue sans relancer la restauration de session.
+  const translateRef = useRef(t);
+  useEffect(() => {
+    translateRef.current = t;
+  }, [t]);
   const [user, setUser] = useState<AuthUser | null>(null);
   const [profile, setProfile] = useState<ProfileRow | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -36,7 +40,7 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
     const { data, error: profileError } = await fetchOwnProfile(userId);
     if (profileError) {
       logger.error('[Auth] profile load failed', { status: profileError.status, code: profileError.code });
-      setError(PROFILE_LOAD_FAILED_MESSAGE);
+      setError(translateRef.current('auth.profileLoadFailed'));
       setProfile(null);
       return;
     }
@@ -68,13 +72,13 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
       try {
         const result = await signInWithGoogle();
         if (!result.ok) {
-          if (result.reason !== 'cancelled') setError(SIGN_IN_FAILED_MESSAGE);
+          if (result.reason !== 'cancelled') setError(translateRef.current('auth.signInFailed'));
           return;
         }
         await restoreSession();
       } catch (err) {
         logger.error('[Auth] sign-in failed', err);
-        setError(SIGN_IN_FAILED_MESSAGE);
+        setError(translateRef.current('auth.signInFailed'));
       } finally {
         setIsSigningIn(false);
       }
@@ -94,7 +98,7 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
     if (!user) return;
     const { data, error: profileError } = await fetchOwnProfile(user.id);
     if (profileError) {
-      setError(PROFILE_LOAD_FAILED_MESSAGE);
+      setError(translateRef.current('auth.profileLoadFailed'));
       return;
     }
     setProfile(data);

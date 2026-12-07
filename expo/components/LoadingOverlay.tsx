@@ -52,6 +52,7 @@ export default function LoadingOverlay({ onFinished }: Props) {
         <Animated.View style={{ opacity: logoOpacity, transform: [{ scale: logoScale }], alignItems: 'center' }}>
           <Image
             source={require('@/assets/images/logo.png')}
+            accessible={false}
             style={{ width: logoSize, height: logoSize }}
             resizeMode="contain"
           />

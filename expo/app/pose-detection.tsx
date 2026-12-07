@@ -12,6 +12,7 @@ import { ArrowLeft, Zap } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/contexts/ThemeContext';
 import { useLanguage } from '@/contexts/LanguageContext';
+import { touchHitSlop } from '@/lib/a11y';
 import { logger } from '@/utils/logger';
 
 const POSE_HTML = `<!DOCTYPE html>
@@ -77,7 +78,7 @@ canvas{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:cover;tr
 
   <div id="ui">
     <div id="controls">
-      <button id="flip-btn" onclick="flipCam()">🔄</button>
+      <button id="flip-btn" onclick="flipCam()" aria-label="__POSE_FLIP__">🔄</button>
       <button id="stop-btn" onclick="stopAll()">⏹ __POSE_STOP__</button>
     </div>
     <div id="info-row">
@@ -96,7 +97,7 @@ if (typeof navigator !== 'undefined' && navigator.mediaDevices && !navigator.med
   navigator.mediaDevices.getUserMedia = function(constraints) {
     var getUserMedia = navigator.webkitGetUserMedia || navigator.mozGetUserMedia;
     if (!getUserMedia) {
-      return Promise.reject(new Error('getUserMedia non supporté sur cet appareil'));
+      return Promise.reject(new Error(__POSE_MSG_NO_GUM__));
     }
     return new Promise(function(resolve, reject) {
       getUserMedia.call(navigator, constraints, resolve, reject);
@@ -141,13 +142,13 @@ function checkLibsReady() {
     tfReady = true;
     poseReady = true;
     startBtn.classList.add('ready');
-    libStatus.textContent = 'Prêt - appuyez pour démarrer';
+    libStatus.textContent = __POSE_MSG_READY__;
     libStatus.style.color = 'rgba(0,229,255,0.7)';
   } else {
     var status = [];
     if (!tfOk) status.push('TF.js');
     if (!pdOk) status.push('MoveNet');
-    libStatus.textContent = 'Chargement: ' + status.join(', ') + '...';
+    libStatus.textContent = __POSE_MSG_LOADING_LIST__.replace('{list}', status.join(', '));
     setTimeout(checkLibsReady, 500);
   }
 }
@@ -303,18 +304,18 @@ function detect() {
 
 function startAll() {
   if (!tfReady || !poseReady) {
-    libStatus.textContent = 'Bibliothèques encore en cours de chargement, veuillez patienter...';
+    libStatus.textContent = __POSE_MSG_LIBS_WAIT__;
     return;
   }
   startScreen.style.display = 'none';
   loadingOverlay.style.display = 'flex';
 
-  loadingText.textContent = 'Accès caméra...';
+  loadingText.textContent = __POSE_MSG_CAM_ACCESS__;
   setupCam(facing)
     .then(function() {
       video.style.display = 'block';
       canvas.style.display = 'block';
-      loadingText.textContent = 'Initialisation TF.js...';
+      loadingText.textContent = __POSE_MSG_TF_INIT__;
       return tf.setBackend('webgl').catch(function() {
         // CPU fallback when WebGL is unavailable.
         return tf.setBackend('cpu');
@@ -324,7 +325,7 @@ function startAll() {
       return tf.ready();
     })
     .then(function() {
-      loadingText.textContent = 'Chargement du modèle MoveNet...';
+      loadingText.textContent = __POSE_MSG_MODEL_LOAD__;
       return poseDetection.createDetector(
         poseDetection.SupportedModels.MoveNet,
         { modelType: poseDetection.movenet.modelType.SINGLEPOSE_LIGHTNING }
@@ -341,20 +342,20 @@ function startAll() {
       // Keep camera errors user-friendly; do not expose internals.
       var name = (e && e.name) || '';
       if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
-        showErr('Accès caméra refusé.\nVeuillez autoriser la caméra dans les réglages de votre appareil, puis réessayez.');
+        showErr(__POSE_ERR_DENIED__);
       } else if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
-        showErr('Aucune caméra détectée sur cet appareil.');
+        showErr(__POSE_ERR_NOT_FOUND__);
       } else if (name === 'NotReadableError' || name === 'TrackStartError') {
-        showErr('La caméra est utilisée par une autre application.\nFermez-la et réessayez.');
+        showErr(__POSE_ERR_IN_USE__);
       } else {
-        showErr('Erreur interne. Fermez puis rouvrez cet écran.');
+        showErr(__POSE_ERR_INTERNAL__);
       }
     });
 }
 
 function flipCam() {
   var next = facing === 'user' ? 'environment' : 'user';
-  setupCam(next).catch(function() { showErr('Impossible de changer de caméra.'); });
+  setupCam(next).catch(function() { showErr(__POSE_ERR_FLIP__); });
 }
 
 function stopAll() {
@@ -408,6 +409,19 @@ export default function PoseDetectionScreen() {
         '__POSE_RETRY__': t('pose.retry'),
         '__POSE_STOP__': t('pose.stop'),
         '__POSE_DETECTED__': t('pose.detected'),
+        '__POSE_FLIP__': t('a11y.flipCamera'),
+        '__POSE_MSG_READY__': JSON.stringify(t('pose.msgReady')),
+        '__POSE_MSG_LOADING_LIST__': JSON.stringify(t('pose.msgLoadingList')),
+        '__POSE_MSG_NO_GUM__': JSON.stringify(t('pose.msgNoGetUserMedia')),
+        '__POSE_MSG_LIBS_WAIT__': JSON.stringify(t('pose.msgLibsWait')),
+        '__POSE_MSG_CAM_ACCESS__': JSON.stringify(t('pose.msgCameraAccess')),
+        '__POSE_MSG_TF_INIT__': JSON.stringify(t('pose.msgTfInit')),
+        '__POSE_MSG_MODEL_LOAD__': JSON.stringify(t('pose.msgModelLoad')),
+        '__POSE_ERR_DENIED__': JSON.stringify(t('pose.errDenied')),
+        '__POSE_ERR_NOT_FOUND__': JSON.stringify(t('pose.errNotFound')),
+        '__POSE_ERR_IN_USE__': JSON.stringify(t('pose.errInUse')),
+        '__POSE_ERR_INTERNAL__': JSON.stringify(t('pose.errInternal')),
+        '__POSE_ERR_FLIP__': JSON.stringify(t('pose.errFlip')),
       }),
     [t]
   );
@@ -520,6 +534,9 @@ export default function PoseDetectionScreen() {
             <TouchableOpacity
               style={styles.backBtn}
               onPress={() => router.back()}
+              accessibilityRole="button"
+              accessibilityLabel={t('common.back')}
+              hitSlop={touchHitSlop(40)}
               testID="pose-detection.back"
             >
               <ArrowLeft color="#FFFFFF" size={22} />
@@ -533,7 +550,7 @@ export default function PoseDetectionScreen() {
               >
                 <Zap color="#00E5FF" size={16} />
               </Animated.View>
-              <Text style={styles.titleText}>{t('pose.skeleton')}</Text>
+              <Text style={styles.titleText} accessibilityRole="header">{t('pose.skeleton')}</Text>
             </View>
 
             <View style={styles.filler} />

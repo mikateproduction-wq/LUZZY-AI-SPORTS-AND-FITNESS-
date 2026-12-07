@@ -17,10 +17,12 @@ import { useRouter } from 'expo-router';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useTheme } from '@/contexts/ThemeContext';
-import { UN_COUNTRIES, CONTINENT_LABELS_FR, getCountry, type Country } from '@/data/countries';
+import { UN_COUNTRIES, getCountry, type Country } from '@/data/countries';
+import { CONTINENT_KEYS } from '@/constants/i18n';
 import { createProfile, checkPseudoAvailable } from '@/lib/supabase';
 import { validatePseudo, normalizePseudo, PSEUDO_MIN, PSEUDO_MAX } from '@/utils/pseudo';
 import { sanitizeName } from '@/utils/validation';
+import { touchHitSlop } from '@/lib/a11y';
 import { logger } from '@/utils/logger';
 
 type PseudoState = 'idle' | 'checking' | 'available' | 'taken' | 'invalid' | 'error';
@@ -28,60 +30,11 @@ type PseudoState = 'idle' | 'checking' | 'available' | 'taken' | 'invalid' | 'er
 const PSEUDO_DEBOUNCE_MS = 400;
 const NAME_MAX = 60;
 
-/** Textes de l'onboarding. Le français et l'anglais sont fournis ; les autres langues suivent l'anglais. */
-const STRINGS = {
-  fr: {
-    title: 'Votre profil',
-    subtitle: 'Ces informations apparaissent dans les classements. Votre pseudo est public, vos nom et prénom ne le sont pas.',
-    firstName: 'Prénom',
-    lastName: 'Nom',
-    pseudo: 'Pseudo public',
-    pseudoHint: `${PSEUDO_MIN} à ${PSEUDO_MAX} caractères : lettres, chiffres, point, tiret ou underscore.`,
-    pseudoChecking: 'Vérification…',
-    pseudoAvailable: 'Pseudo disponible',
-    pseudoTaken: 'Ce pseudo est déjà pris',
-    pseudoInvalid: 'Pseudo invalide',
-    pseudoError: 'Vérification impossible, réessayez',
-    country: 'Pays',
-    countryPlaceholder: 'Choisir votre pays',
-    countrySearch: 'Rechercher un pays',
-    submit: 'Continuer',
-    submitting: 'Enregistrement…',
-    requiredNames: 'Prénom et nom sont obligatoires.',
-    requiredCountry: 'Choisissez votre pays.',
-    saveError: "Impossible d'enregistrer le profil. Réessayez.",
-    close: 'Fermer',
-  },
-  en: {
-    title: 'Your profile',
-    subtitle: 'This information appears in leaderboards. Your pseudo is public; your first and last name are not.',
-    firstName: 'First name',
-    lastName: 'Last name',
-    pseudo: 'Public pseudo',
-    pseudoHint: `${PSEUDO_MIN} to ${PSEUDO_MAX} characters: letters, digits, dot, dash or underscore.`,
-    pseudoChecking: 'Checking…',
-    pseudoAvailable: 'Pseudo available',
-    pseudoTaken: 'This pseudo is already taken',
-    pseudoInvalid: 'Invalid pseudo',
-    pseudoError: 'Check failed, please retry',
-    country: 'Country',
-    countryPlaceholder: 'Choose your country',
-    countrySearch: 'Search a country',
-    submit: 'Continue',
-    submitting: 'Saving…',
-    requiredNames: 'First and last name are required.',
-    requiredCountry: 'Choose your country.',
-    saveError: 'Could not save your profile. Please retry.',
-    close: 'Close',
-  },
-} as const;
-
 export default function OnboardingScreen() {
   const router = useRouter();
   const { user, refreshProfile } = useAuth();
-  const { language } = useLanguage();
+  const { t } = useLanguage();
   const { theme } = useTheme();
-  const s = language === 'fr' ? STRINGS.fr : STRINGS.en;
 
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
@@ -130,11 +83,11 @@ export default function OnboardingScreen() {
 
   const pseudoMessage: Record<PseudoState, string> = {
     idle: `${PSEUDO_MIN}–${PSEUDO_MAX}`,
-    checking: s.pseudoChecking,
-    available: s.pseudoAvailable,
-    taken: s.pseudoTaken,
-    invalid: s.pseudoInvalid,
-    error: s.pseudoError,
+    checking: t('onboarding.pseudoChecking'),
+    available: t('onboarding.pseudoAvailable'),
+    taken: t('form.pseudoTaken'),
+    invalid: t('form.pseudoInvalid'),
+    error: t('form.pseudoCheckFailed'),
   };
   const pseudoColor =
     pseudoState === 'available' ? theme.colors.success : pseudoState === 'idle' || pseudoState === 'checking'
@@ -152,11 +105,11 @@ export default function OnboardingScreen() {
     if (!user || !canSubmit || !country) return;
     setFormError(null);
     if (!firstName.trim() || !lastName.trim()) {
-      setFormError(s.requiredNames);
+      setFormError(t('form.requiredNames'));
       return;
     }
     if (!country) {
-      setFormError(s.requiredCountry);
+      setFormError(t('form.requiredCountry'));
       return;
     }
     setSubmitting(true);
@@ -171,14 +124,14 @@ export default function OnboardingScreen() {
         logger.error('[Onboarding] createProfile failed', { status: error.status, code: error.code });
         // 23505 : violation d'unicité, le pseudo vient d'être pris par un autre joueur.
         setPseudoState(error.code === '23505' ? 'taken' : 'error');
-        setFormError(error.code === '23505' ? s.pseudoTaken : s.saveError);
+        setFormError(error.code === '23505' ? t('form.pseudoTaken') : t('form.saveError'));
         return;
       }
       await refreshProfile();
       router.replace('/(tabs)');
     } catch (err) {
       logger.error('[Onboarding] unexpected failure', err);
-      setFormError(s.saveError);
+      setFormError(t('form.saveError'));
     } finally {
       setSubmitting(false);
     }
@@ -193,53 +146,62 @@ export default function OnboardingScreen() {
     <SafeAreaView style={[styles.safe, { backgroundColor: theme.colors.background }]}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.flex}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          <Text style={[styles.title, { color: theme.colors.text }]}>{s.title}</Text>
-          <Text style={[styles.subtitle, { color: theme.colors.textSecondary }]}>{s.subtitle}</Text>
+          <Text style={[styles.title, { color: theme.colors.text }]} accessibilityRole="header">{t('onboarding.title')}</Text>
+          <Text style={[styles.subtitle, { color: theme.colors.textSecondary }]}>{t('onboarding.subtitle')}</Text>
 
-          <Text style={[styles.label, { color: theme.colors.textSecondary }]}>{s.firstName}</Text>
+          <Text style={[styles.label, { color: theme.colors.textSecondary }]}>{t('form.firstName')}</Text>
           <TextInput
             value={firstName}
             onChangeText={(v) => setFirstName(v.slice(0, NAME_MAX))}
             autoCapitalize="words"
             autoComplete="given-name"
+            accessibilityLabel={t('form.firstName')}
+            accessibilityHint={t('a11y.requiredField')}
             maxLength={NAME_MAX}
             style={inputStyle}
             placeholderTextColor={theme.colors.textSecondary}
           />
 
-          <Text style={[styles.label, { color: theme.colors.textSecondary }]}>{s.lastName}</Text>
+          <Text style={[styles.label, { color: theme.colors.textSecondary }]}>{t('form.lastName')}</Text>
           <TextInput
             value={lastName}
             onChangeText={(v) => setLastName(v.slice(0, NAME_MAX))}
             autoCapitalize="words"
             autoComplete="family-name"
+            accessibilityLabel={t('form.lastName')}
+            accessibilityHint={t('a11y.requiredField')}
             maxLength={NAME_MAX}
             style={inputStyle}
             placeholderTextColor={theme.colors.textSecondary}
           />
 
-          <Text style={[styles.label, { color: theme.colors.textSecondary }]}>{s.pseudo}</Text>
+          <Text style={[styles.label, { color: theme.colors.textSecondary }]}>{t('form.pseudo')}</Text>
           <TextInput
             value={pseudo}
             onChangeText={(v) => setPseudo(v.slice(0, PSEUDO_MAX))}
             autoCapitalize="none"
             autoCorrect={false}
             maxLength={PSEUDO_MAX}
+            accessibilityLabel={t('form.pseudo')}
+            accessibilityHint={t('a11y.requiredField')}
             style={inputStyle}
             placeholderTextColor={theme.colors.textSecondary}
           />
           <Text style={[styles.hint, { color: pseudoColor }]} accessibilityLiveRegion="polite">
-            {pseudoState === 'idle' ? s.pseudoHint : pseudoMessage[pseudoState]}
+            {pseudoState === 'idle' ? t('form.pseudoHint', { min: String(PSEUDO_MIN), max: String(PSEUDO_MAX) }) : pseudoMessage[pseudoState]}
           </Text>
 
-          <Text style={[styles.label, { color: theme.colors.textSecondary }]}>{s.country}</Text>
+          <Text style={[styles.label, { color: theme.colors.textSecondary }]}>{t('form.country')}</Text>
           <Pressable
             onPress={() => setPickerOpen(true)}
             accessibilityRole="button"
             style={[...inputStyle, styles.countryButton]}
+            accessibilityLabel={t('form.country')}
+            accessibilityHint={t('a11y.requiredField')}
+            accessibilityValue={{ text: country?.name ?? '' }}
           >
             <Text style={{ color: country ? theme.colors.text : theme.colors.textSecondary }}>
-              {country ? country.name : s.countryPlaceholder}
+              {country ? country.name : t('form.countryPlaceholder')}
             </Text>
           </Pressable>
 
@@ -248,13 +210,14 @@ export default function OnboardingScreen() {
           <Pressable
             onPress={handleSubmit}
             disabled={!canSubmit}
+            accessibilityState={{ disabled: !canSubmit, busy: submitting }}
             accessibilityRole="button"
             style={[
               styles.submit,
               { backgroundColor: theme.colors.primary, opacity: canSubmit ? 1 : 0.5 },
             ]}
           >
-            <Text style={styles.submitText}>{submitting ? s.submitting : s.submit}</Text>
+            <Text style={styles.submitText}>{submitting ? t('onboarding.submitting') : t('onboarding.submit')}</Text>
           </Pressable>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -265,13 +228,19 @@ export default function OnboardingScreen() {
             <TextInput
               value={countryQuery}
               onChangeText={setCountryQuery}
-              placeholder={s.countrySearch}
+              placeholder={t('form.countrySearch')}
+              accessibilityLabel={t('form.countrySearch')}
               placeholderTextColor={theme.colors.textSecondary}
               autoCorrect={false}
               style={[...inputStyle, styles.flex]}
             />
-            <Pressable onPress={() => setPickerOpen(false)} accessibilityRole="button" style={styles.closeButton}>
-              <Text style={{ color: theme.colors.primary, fontWeight: '600' }}>{s.close}</Text>
+            <Pressable
+              onPress={() => setPickerOpen(false)}
+              accessibilityRole="button"
+              style={styles.closeButton}
+              hitSlop={touchHitSlop(34)}
+            >
+              <Text style={{ color: theme.colors.primary, fontWeight: '600' }}>{t('common.close')}</Text>
             </Pressable>
           </View>
           <FlatList
@@ -290,7 +259,7 @@ export default function OnboardingScreen() {
               >
                 <Text style={{ color: theme.colors.text, flex: 1 }}>{item.name}</Text>
                 <Text style={{ color: theme.colors.textSecondary, fontSize: 12 }}>
-                  {CONTINENT_LABELS_FR[item.continent]}
+                  {t(CONTINENT_KEYS[item.continent])}
                 </Text>
               </Pressable>
             )}

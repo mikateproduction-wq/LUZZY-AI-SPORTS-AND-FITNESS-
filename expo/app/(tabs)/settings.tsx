@@ -6,19 +6,21 @@ import {
   ScrollView,
   TouchableOpacity,
   Animated,
-  Linking,
-  Alert,
   Platform,
   Switch,
   Image,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { Palette, Check, Languages, Mail, Bell, Clock, ChevronDown, ChevronUp, LogOut, UserCircle } from 'lucide-react-native';
-import { BrandIcon } from '@/components/BrandIcon';
+import { ArrowLeft, Palette, Check, Languages, Mail, Bell, Clock, ChevronDown, ChevronUp, LogOut, UserCircle } from 'lucide-react-native';
+import { SocialLinks } from '@/components/SocialLinks';
+import { CONTACT_EMAIL } from '@/constants/contact';
+import { openGmailCompose } from '@/utils/openGmailCompose';
 
 import { useTheme } from '@/contexts/ThemeContext';
 import { useLanguage } from '@/contexts/LanguageContext';
+import { useDialog } from '@/components/DialogProvider';
+import { touchHitSlop } from '@/lib/a11y';
 import { useNotifications, NotifFrequency } from '@/contexts/NotificationContext';
 import { useProfile } from '@/contexts/ProfileContext';
 import { useAuth } from '@/contexts/AuthContext';
@@ -27,6 +29,7 @@ import { logger } from '@/utils/logger';
 export default function SettingsScreen() {
   const { theme, changeTheme, availableThemes, themeOpacity } = useTheme();
   const { language, changeLanguage, availableLanguages, t } = useLanguage();
+  const { showConfirm, showError } = useDialog();
   const { prefs, toggleEnabled, updateFrequency, updateTime, getDefaultFrequency } = useNotifications();
   const { profile, clearAllLocalData } = useProfile();
   const { user, signOut } = useAuth();
@@ -35,73 +38,43 @@ export default function SettingsScreen() {
   const [notifExpanded, setNotifExpanded] = useState<boolean>(false);
 
   const handleSignOut = async () => {
-    Alert.alert(
-      t('auth.accountSection'),
-      t('auth.signOut') + '?',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: t('auth.signOut'),
-          style: 'destructive',
-          onPress: () => {
-            // Wipe every local trace of the session (MASWE-0024): tokens,
-            // profile (health data), XP and any legacy plain-text residue.
-            void signOut();
-            void clearAllLocalData();
-          },
-        },
-      ]
-    );
-  };
-
-  const handleSocialPress = async (url: string) => {
-    try {
-      if (Platform.OS === 'web') {
-        window.open(url, '_blank');
-      } else {
-        await Linking.openURL(url);
-      }
-    } catch (error) {
-      logger.error('[Social] open URL error', error);
-    }
+    const confirmed = await showConfirm({
+      title: t('auth.accountSection'),
+      message: t('signOutConfirm.title'),
+      confirmLabel: t('auth.signOut'),
+      destructive: true,
+    });
+    if (!confirmed) return;
+    // Wipe every local trace of the session (MASWE-0024): tokens,
+    // profile (health data), XP and any legacy plain-text residue.
+    void signOut();
+    void clearAllLocalData();
   };
 
   const handleEmailPress = async () => {
-    const email = 'mikateproduction@gmail.com';
-    const subject = t('settings.contactSubject');
-    const url = `mailto:${email}?subject=${encodeURIComponent(subject)}`;
+    const opened = await openGmailCompose({
+      to: CONTACT_EMAIL,
+      subject: t('settings.contactSubject'),
+    });
+    if (!opened) {
+      void showError(t('settings.emailErrorMessage'), t('settings.emailErrorTitle'));
+    }
+  };
 
-    try {
-      if (Platform.OS === 'web') {
-        window.open(url, '_blank');
-      } else {
-        const canOpen = await Linking.canOpenURL(url);
-        if (canOpen) {
-          await Linking.openURL(url);
-        } else {
-          Alert.alert(
-            t('settings.emailErrorTitle'),
-            t('settings.emailErrorMessage')
-          );
-        }
-      }
-    } catch (error) {
-      logger.error('[Email] open email error', error);
-      Alert.alert(
-        t('settings.emailErrorTitle'),
-        Platform.OS === 'web'
-          ? 'Sur PC, cette fonction ouvre votre client mail. Sur mobile, elle ouvrira Gmail automatiquement.'
-          : t('settings.emailErrorMessage')
-      );
+  const handleBack = () => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.navigate('/(tabs)');
     }
   };
 
   const handleToggleNotifications = async (value: boolean) => {
     const result = await toggleEnabled(value);
     if (!result && value) {
-      Alert.alert(t('settings.emailErrorTitle'), t('settings.notifPermissionDenied'));
+      void showError(t('settings.notifPermissionDenied'), t('settings.emailErrorTitle'));
     } else if (result && value) {
-      Alert.alert('', t('settings.notifSaved'));
+      void showError(t('settings.notifSaved'), t('settings.notifications'));
     }
   };
 
@@ -125,8 +98,19 @@ export default function SettingsScreen() {
   return (
     <Animated.View style={{ flex: 1, opacity: themeOpacity }}>
       <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]} edges={['top']}>
+      <View style={styles.backRow}>
+        <TouchableOpacity
+          style={[styles.backButton, { backgroundColor: theme.colors.surface }]}
+          onPress={handleBack}
+          activeOpacity={0.7}
+          accessibilityRole="button"
+          accessibilityLabel={t('common.back')}
+        >
+          <ArrowLeft color={theme.colors.text} size={22} />
+        </TouchableOpacity>
+      </View>
       <View style={styles.header}>
-        <Text style={[styles.title, { color: theme.colors.text }]}>{t('settings.title')}</Text>
+        <Text style={[styles.title, { color: theme.colors.text }]} accessibilityRole="header">{t('settings.title')}</Text>
         <Text style={[styles.subtitle, { color: theme.colors.textSecondary }]}>
           {t('settings.subtitle')}
         </Text>
@@ -140,7 +124,7 @@ export default function SettingsScreen() {
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
             <UserCircle color={theme.colors.text} size={20} />
-            <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>
+            <Text style={[styles.sectionTitle, { color: theme.colors.text }]} accessibilityRole="header">
               {t('auth.accountSection')}
             </Text>
           </View>
@@ -163,6 +147,8 @@ export default function SettingsScreen() {
               <TouchableOpacity
                 style={[styles.signOutBtn, { borderColor: theme.colors.error }]}
                 onPress={handleSignOut}
+                accessibilityRole="button"
+                hitSlop={touchHitSlop(36)}
                 activeOpacity={0.7}
               >
                 <LogOut color={theme.colors.error} size={16} />
@@ -182,6 +168,8 @@ export default function SettingsScreen() {
               <TouchableOpacity
                 style={[styles.signInBtn, { backgroundColor: theme.colors.primary }]}
                 onPress={() => router.push('/auth')}
+                accessibilityRole="button"
+                hitSlop={touchHitSlop(40)}
                 activeOpacity={0.8}
               >
                 <Text style={styles.signInBtnText}>{t('auth.signInTitle')}</Text>
@@ -193,7 +181,7 @@ export default function SettingsScreen() {
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
             <Palette color={theme.colors.text} size={20} />
-            <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>
+            <Text style={[styles.sectionTitle, { color: theme.colors.text }]} accessibilityRole="header">
               {t('settings.colorTheme')}
             </Text>
           </View>
@@ -216,6 +204,8 @@ export default function SettingsScreen() {
                     },
                   ]}
                   onPress={() => changeTheme(availableTheme.id)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: isSelected }}
                 >
                   <View style={styles.themePreview}>
                     <View
@@ -256,7 +246,7 @@ export default function SettingsScreen() {
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
             <Languages color={theme.colors.text} size={20} />
-            <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>
+            <Text style={[styles.sectionTitle, { color: theme.colors.text }]} accessibilityRole="header">
               {t('settings.language')}
             </Text>
           </View>
@@ -279,6 +269,8 @@ export default function SettingsScreen() {
                     },
                   ]}
                   onPress={() => changeLanguage(lang.code)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: isSelected }}
                   testID={`settings.lang.${lang.code}`}
                 >
                   <View style={styles.langBadgeWrap}>
@@ -304,6 +296,9 @@ export default function SettingsScreen() {
           <TouchableOpacity
             style={styles.sectionHeader}
             onPress={() => setNotifExpanded(!notifExpanded)}
+            hitSlop={touchHitSlop(20)}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: notifExpanded }}
             activeOpacity={0.7}
           >
             <Bell color={theme.colors.text} size={20} />
@@ -332,6 +327,8 @@ export default function SettingsScreen() {
               onValueChange={handleToggleNotifications}
               trackColor={{ false: theme.colors.border, true: theme.colors.primary + '60' }}
               thumbColor={prefs.enabled ? theme.colors.primary : theme.colors.textSecondary}
+              accessibilityRole="switch"
+              accessibilityLabel={t('settings.notifications')}
             />
           </View>
 
@@ -355,6 +352,9 @@ export default function SettingsScreen() {
                         },
                       ]}
                       onPress={() => handleFrequencyChange(opt.key)}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: isActive }}
+                      hitSlop={touchHitSlop(40)}
                     >
                       <Text
                         style={[
@@ -398,6 +398,9 @@ export default function SettingsScreen() {
                           },
                         ]}
                         onPress={() => void updateTime(h, 0)}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: prefs.hour === h && prefs.minute === 0 }}
+                        hitSlop={touchHitSlop(36)}
                       >
                         <Text
                           style={[
@@ -429,6 +432,9 @@ export default function SettingsScreen() {
                           },
                         ]}
                         onPress={() => void updateTime(h, 0)}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: prefs.hour === h && prefs.minute === 0 }}
+                        hitSlop={touchHitSlop(36)}
                       >
                         <Text
                           style={[
@@ -451,6 +457,7 @@ export default function SettingsScreen() {
           <View style={styles.aboutLogoRow}>
             <Image
               source={require('@/assets/images/logo.png')}
+              accessible={false}
               style={styles.aboutLogo}
               resizeMode="contain"
             />
@@ -472,6 +479,8 @@ export default function SettingsScreen() {
             style={[styles.emailButton, { backgroundColor: theme.colors.primary }]}
             onPress={handleEmailPress}
             activeOpacity={0.8}
+            accessibilityRole="button"
+            accessibilityLabel={t('settings.contactUs')}
           >
             <Mail color="#FFFFFF" size={20} />
             <Text style={styles.emailButtonText}>{t('settings.contactUs')}</Text>
@@ -483,34 +492,7 @@ export default function SettingsScreen() {
             <View style={[styles.dividerLine, { backgroundColor: theme.colors.border }]} />
           </View>
 
-          <View style={styles.socialRow}>
-            <TouchableOpacity
-              style={[styles.socialBtn, { backgroundColor: '#000000' }]}
-              onPress={() => void handleSocialPress('https://x.com/mikatproduction')}
-              activeOpacity={0.8}
-            >
-              <BrandIcon name="x" size={18} color="#FFFFFF" />
-              <Text style={styles.socialBtnText}>@mikatproduction</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.socialBtn, { backgroundColor: '#1877F2' }]}
-              onPress={() => void handleSocialPress('https://web.facebook.com/profile.php?id=61588056604314')}
-              activeOpacity={0.8}
-            >
-              <BrandIcon name="facebook" size={20} color="#FFFFFF" />
-              <Text style={styles.socialBtnText}>{t('social.facebook')}</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.socialBtn, styles.instagramBtn]}
-              onPress={() => void handleSocialPress('https://www.instagram.com/mikateproduction01/')}
-              activeOpacity={0.8}
-            >
-              <BrandIcon name="instagram" size={20} color="#FFFFFF" />
-              <Text style={styles.socialBtnText}>@mikateproduction01</Text>
-            </TouchableOpacity>
-          </View>
+          <SocialLinks />
         </View>
       </ScrollView>
       </SafeAreaView>
@@ -521,6 +503,17 @@ export default function SettingsScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+  },
+  backRow: {
+    paddingHorizontal: 20,
+    paddingTop: 8,
+  },
+  backButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   header: {
     paddingHorizontal: 20,
@@ -777,24 +770,5 @@ const styles = StyleSheet.create({
   dividerText: {
     fontSize: 12,
     fontWeight: '500' as const,
-  },
-  socialRow: {
-    gap: 10,
-  },
-  socialBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    borderRadius: 12,
-  },
-  socialBtnText: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '600' as const,
-  },
-  instagramBtn: {
-    backgroundColor: '#E1306C',
   },
 });

@@ -1,22 +1,59 @@
 import { Footprints } from 'lucide-react-native';
-import React from 'react';
-import { ActivityIndicator, Platform, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Animated, Platform, StyleSheet, Text, View } from 'react-native';
 
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useTheme } from '@/contexts/ThemeContext';
+import { useReduceMotion } from '@/hooks/useReduceMotion';
 import { useTodaySteps } from '@/hooks/useTodaySteps';
 import { DAILY_STEP_GOAL } from '@/lib/stepTally';
 
 const STEP_COLOR = '#4ECDC4';
+const COUNT_DURATION_MS = 600;
 
 /** Pas du jour et progression vers l'objectif, affichés sur l'accueil. */
 export function StepsCard() {
   const { theme } = useTheme();
   const { t } = useLanguage();
   const { steps, status } = useTodaySteps();
+  const reduceMotion = useReduceMotion();
 
   const progress = Math.min(steps / DAILY_STEP_GOAL, 1);
   const goalReached = progress >= 1;
+
+  const showsSteps = Platform.OS !== 'web' && status === 'ready';
+  const [count] = useState(() => new Animated.Value(steps));
+  // null tant que le compteur n'a rien affiché : le premier affichage utilise directement le total.
+  const [displayedSteps, setDisplayedSteps] = useState<number | null>(null);
+  const hasShownSteps = useRef(false);
+
+  useEffect(() => {
+    const id = count.addListener(({ value }) => setDisplayedSteps(Math.round(value)));
+    return () => {
+      count.removeListener(id);
+    };
+  }, [count]);
+
+  useEffect(() => {
+    if (!showsSteps) return;
+
+    if (!hasShownSteps.current || reduceMotion) {
+      hasShownSteps.current = true;
+      count.setValue(steps);
+      return;
+    }
+
+    const animation = Animated.timing(count, {
+      toValue: steps,
+      duration: COUNT_DURATION_MS,
+      useNativeDriver: false,
+    });
+    animation.start();
+
+    return () => {
+      animation.stop();
+    };
+  }, [count, reduceMotion, showsSteps, steps]);
 
   const renderBody = () => {
     if (Platform.OS === 'web') {
@@ -27,7 +64,12 @@ export function StepsCard() {
       );
     }
     if (status === 'idle' || status === 'loading') {
-      return <ActivityIndicator size="small" color={theme.colors.primary} />;
+      return (
+        <View style={styles.loadingRow}>
+          <ActivityIndicator size="small" color={theme.colors.primary} />
+          <Text style={[styles.loadingText, { color: theme.colors.textSecondary }]}>{t('common.loading')}</Text>
+        </View>
+      );
     }
     if (status === 'unavailable' || status === 'denied') {
       return (
@@ -39,7 +81,9 @@ export function StepsCard() {
     return (
       <>
         <View style={styles.valueRow}>
-          <Text style={[styles.value, { color: theme.colors.text }]}>{steps.toLocaleString()}</Text>
+          <Text style={[styles.value, { color: theme.colors.text }]}>
+            {(displayedSteps ?? steps).toLocaleString()}
+          </Text>
           <Text style={[styles.unit, { color: theme.colors.textSecondary }]}>
             {t('activity.steps').toLowerCase()}
           </Text>
@@ -76,6 +120,14 @@ export function StepsCard() {
 }
 
 const styles = StyleSheet.create({
+  loadingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  loadingText: {
+    fontSize: 13,
+  },
   card: {
     borderRadius: 16,
     padding: 16,

@@ -14,14 +14,6 @@ export interface Country {
 
 export const CONTINENTS: Continent[] = ['africa', 'americas', 'asia', 'europe', 'oceania'];
 
-export const CONTINENT_LABELS_FR: Record<Continent, string> = {
-  africa: 'Afrique',
-  americas: 'Amériques',
-  asia: 'Asie',
-  europe: 'Europe',
-  oceania: 'Océanie',
-};
-
 const AFRICA: [string, string][] = [
   ['DZ', 'Algérie'], ['AO', 'Angola'], ['BJ', 'Bénin'], ['BW', 'Botswana'], ['BF', 'Burkina Faso'],
   ['BI', 'Burundi'], ['CV', 'Cap-Vert'], ['CM', 'Cameroun'], ['CF', 'République centrafricaine'],

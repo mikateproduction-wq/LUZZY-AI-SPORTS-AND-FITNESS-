@@ -2,25 +2,27 @@ import React from "react";
 import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
 
 import { useTheme } from "@/contexts/ThemeContext";
+import { useLanguage } from "@/contexts/LanguageContext";
 import { logger } from "@/utils/logger";
 
 type Props = {
   children: React.ReactNode;
 };
 
-type State = {
-  hasError: boolean;
-  errorMessage: string | null;
+type ImplProps = Props & {
+  theme: ReturnType<typeof useTheme>["theme"];
+  t: ReturnType<typeof useLanguage>["t"];
 };
 
-class ErrorBoundaryImpl extends React.Component<
-  Props & { theme: ReturnType<typeof useTheme>["theme"] },
-  State
-> {
-  state: State = { hasError: false, errorMessage: null };
+type State = {
+  hasError: boolean;
+};
+
+class ErrorBoundaryImpl extends React.Component<ImplProps, State> {
+  state: State = { hasError: false };
 
   static getDerivedStateFromError(): State {
-    return { hasError: true, errorMessage: "Une erreur inattendue s'est produite." };
+    return { hasError: true };
   }
 
   componentDidCatch(error: unknown) {
@@ -28,28 +30,29 @@ class ErrorBoundaryImpl extends React.Component<
   }
 
   private handleRetry = () => {
-    this.setState({ hasError: false, errorMessage: null });
+    this.setState({ hasError: false });
   };
 
   render() {
     if (this.state.hasError) {
-      const { theme } = this.props;
+      const { theme, t } = this.props;
       return (
         <View
           style={[styles.container, { backgroundColor: theme.colors.background }]}
           testID="errorBoundary.container"
         >
           <View style={[styles.card, { backgroundColor: theme.colors.surface }]}> 
-            <Text style={[styles.title, { color: theme.colors.text }]}>Oups</Text>
+            <Text style={[styles.title, { color: theme.colors.text }]}>{t("error.boundaryTitle")}</Text>
             <Text style={[styles.subtitle, { color: theme.colors.textSecondary }]}>
-              {this.state.errorMessage ?? "Une erreur inattendue s'est produite."}
+              {t("error.unexpected")}
             </Text>
             <TouchableOpacity
               onPress={this.handleRetry}
+              accessibilityRole="button"
               style={[styles.button, { backgroundColor: theme.colors.primary }]}
               testID="errorBoundary.retry"
             >
-              <Text style={styles.buttonText}>Réessayer</Text>
+              <Text style={styles.buttonText}>{t("error.retry")}</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -62,7 +65,8 @@ class ErrorBoundaryImpl extends React.Component<
 
 function ErrorBoundaryWithTheme(props: Props) {
   const { theme } = useTheme();
-  return <ErrorBoundaryImpl {...props} theme={theme} />;
+  const { t } = useLanguage();
+  return <ErrorBoundaryImpl {...props} theme={theme} t={t} />;
 }
 
 export const AppErrorBoundary = React.memo(ErrorBoundaryWithTheme);

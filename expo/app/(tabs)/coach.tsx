@@ -10,7 +10,6 @@ import {
   Platform,
   ActivityIndicator,
   Animated,
-  Alert,
   Image,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -22,6 +21,9 @@ import { useProfile } from "@/contexts/ProfileContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { useDialog } from "@/components/DialogProvider";
+import { PressScale } from "@/components/PressScale";
+import { touchHitSlop } from "@/lib/a11y";
 import { logger } from "@/utils/logger";
 
 type ChatItem =
@@ -59,9 +61,6 @@ const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
 const MAX_IMAGE_BASE64_CHARS = Math.ceil((MAX_IMAGE_BYTES * 4) / 3);
 const ALLOWED_IMAGE_MIME_TYPES = ["image/jpeg", "image/jpg", "image/png", "image/webp"];
 
-function getSafeCoachErrorText(): string {
-  return "Le coach est momentanément indisponible. Réessayez dans un instant.";
-}
 
 function normalizeUserText(value: string, maxLength: number = MAX_INPUT_CHARS): string {
   return value
@@ -107,6 +106,7 @@ export default function CoachScreen() {
   const { profile: accountProfile } = useAuth();
   const firstName = accountProfile?.first_name ?? "";
   const { t, language, languageLabel } = useLanguage();
+  const { showConfirm, showError } = useDialog();
 
   const [input, setInput] = useState<string>("");
   const listRef = useRef<FlatList<ChatItem> | null>(null);
@@ -159,40 +159,17 @@ export default function CoachScreen() {
     ].join("\n");
   }, [expertSystemAddendum, languageLabel]);
 
-  const suggestions = useMemo(() => {
-    const suggestionsByLanguage: Record<string, string[]> = {
-      fr: [
-        "Programme complet 3 jours/semaine pour perdre du poids",
-        "Plan nutrition détaillé pour prise de masse musculaire",
-        "Routine full body débutant à la maison (0 équipement)",
-        "Douleur au genou en course: diagnostic et solutions",
-        "Comment améliorer mon explosivité et ma puissance?",
-        "Protocole récupération optimale après entraînement intense",
-      ],
-      en: [
-        "Complete 3-day/week program for fat loss",
-        "Detailed nutrition plan for muscle gain",
-        "Beginner full body home routine (no equipment)",
-        "Knee pain while running: diagnosis and solutions",
-        "How to improve my explosiveness and power?",
-        "Optimal recovery protocol after intense training",
-      ],
-      es: [
-        "Programa completo 3 días/semana para perder grasa",
-        "Plan nutricional detallado para ganar músculo",
-        "Rutina full body principiante en casa (sin equipo)",
-        "Dolor de rodilla corriendo: diagnóstico y soluciones",
-      ],
-      pt: [
-        "Programa completo 3 dias/semana para perder gordura",
-        "Plano nutricional detalhado para ganhar músculo",
-        "Rotina full body iniciante em casa (sem equipamento)",
-        "Dor no joelho correndo: diagnóstico e soluções",
-      ],
-    };
-
-    return suggestionsByLanguage[language] ?? suggestionsByLanguage.en;
-  }, [language]);
+  const suggestions = useMemo(
+    () => [
+      t("coach.suggestion1"),
+      t("coach.suggestion2"),
+      t("coach.suggestion3"),
+      t("coach.suggestion4"),
+      t("coach.suggestion5"),
+      t("coach.suggestion6"),
+    ],
+    [t]
+  );
 
   const chatItems: ChatItem[] = useMemo(() => {
     const items: ChatItem[] = [
@@ -252,7 +229,7 @@ export default function CoachScreen() {
       });
     }
 
-    const errText = error ? getSafeCoachErrorText() : null;
+    const errText = error ? t("coach.unavailable") : null;
 
     if (errText) {
       items.push({
@@ -275,24 +252,22 @@ export default function CoachScreen() {
   const requestAiConsent = useCallback((): Promise<boolean> => {
     if (aiConsentAccepted) return Promise.resolve(true);
 
-    return new Promise((resolve) => {
-      Alert.alert(
-        "Confidentialité IA",
-        "Votre question peut être envoyée à un service IA externe. Les données personnelles sont minimisées.",
-        [
-          { text: "Annuler", style: "cancel", onPress: () => resolve(false) },
-          { text: "Continuer", onPress: () => { setAiConsentAccepted(true); resolve(true); } },
-        ]
-      );
+    return showConfirm({
+      title: t("coach.consentTitle"),
+      message: t("coach.consentBody"),
+      confirmLabel: t("common.continue"),
+    }).then((accepted) => {
+      if (accepted) setAiConsentAccepted(true);
+      return accepted;
     });
-  }, [aiConsentAccepted]);
+  }, [aiConsentAccepted, showConfirm, t]);
 
   const handleSend = useCallback(
     async (overrideText?: string) => {
       const text = normalizeUserText(overrideText ?? input);
       if (!text || isSending) return;
       if (looksLikePromptInjection(text)) {
-        Alert.alert(t("coach.refusedTitle"), t("coach.refusedBody"));
+        void showError(t("coach.refusedBody"), t("coach.refusedTitle"));
         return;
       }
 
@@ -339,7 +314,7 @@ export default function CoachScreen() {
         scrollToEnd();
       }
     },
-    [input, isSending, pendingImageBase64, pendingImageMime, pendingImageUri, requestAiConsent, scrollToEnd, sendMessage, systemPrefix]
+    [input, isSending, pendingImageBase64, pendingImageMime, pendingImageUri, requestAiConsent, scrollToEnd, sendMessage, showError, systemPrefix, t]
   );
 
 
@@ -347,7 +322,7 @@ export default function CoachScreen() {
     try {
       const permResult = await ImagePicker.requestCameraPermissionsAsync();
       if (!permResult.granted) {
-        Alert.alert(t("coach.cameraPermissionDenied"));
+        void showError(t("coach.cameraPermissionDenied"));
         return;
       }
 
@@ -362,7 +337,7 @@ export default function CoachScreen() {
         const asset = result.assets[0];
         const safeBase64 = await getSafeImageBase64(asset);
         if (!safeBase64) {
-          Alert.alert(t("coach.imageRefusedTitle"), t("coach.imageRefusedBody"));
+          void showError(t("coach.imageRefusedBody"), t("coach.imageRefusedTitle"));
           return;
         }
         setPendingImageUri(asset.uri);
@@ -373,7 +348,7 @@ export default function CoachScreen() {
     } catch (err) {
       logger.error("[Camera] Error", err);
     }
-  }, [t]);
+  }, [showError, t]);
 
   const handleGallery = useCallback(async () => {
     try {
@@ -388,7 +363,7 @@ export default function CoachScreen() {
         const asset = result.assets[0];
         const safeBase64 = await getSafeImageBase64(asset);
         if (!safeBase64) {
-          Alert.alert(t("coach.imageRefusedTitle"), t("coach.imageRefusedBody"));
+          void showError(t("coach.imageRefusedBody"), t("coach.imageRefusedTitle"));
           return;
         }
         setPendingImageUri(asset.uri);
@@ -399,7 +374,7 @@ export default function CoachScreen() {
     } catch (err) {
       logger.error("[Gallery] Error", err);
     }
-  }, []);
+  }, [showError, t]);
 
   const renderItem = useCallback(
     ({ item }: { item: ChatItem }) => {
@@ -448,6 +423,7 @@ export default function CoachScreen() {
             {item.imageUri && (
               <Image
                 source={{ uri: item.imageUri }}
+                accessibilityLabel={t("a11y.photoSent")}
                 style={styles.bubbleImage}
                 resizeMode="cover"
               />
@@ -482,7 +458,7 @@ export default function CoachScreen() {
             <Sparkles color={theme.colors.primary} size={18} />
           </View>
           <View style={styles.headerTextWrap}>
-            <Text style={[styles.title, { color: theme.colors.text }]}>{t("coach.title")}</Text>
+            <Text style={[styles.title, { color: theme.colors.text }]} accessibilityRole="header">{t("coach.title")}</Text>
             <Text style={[styles.subtitle, { color: theme.colors.textSecondary }]}>
               {t("coach.subtitle")}
             </Text>
@@ -511,8 +487,10 @@ export default function CoachScreen() {
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.suggestionsContent}
           renderItem={({ item: s }) => (
-            <TouchableOpacity
+            <PressScale
               onPress={() => handleSend(s)}
+              accessibilityRole="button"
+              hitSlop={touchHitSlop(38)}
               disabled={isSending}
               style={[
                 styles.suggestionChip,
@@ -527,19 +505,22 @@ export default function CoachScreen() {
               <Text style={[styles.suggestionText, { color: theme.colors.text }]} numberOfLines={1}>
                 {s}
               </Text>
-            </TouchableOpacity>
+            </PressScale>
           )}
         />
       </View>
 
       {pendingImageUri && (
         <View style={[styles.imagePreviewRow, { backgroundColor: theme.colors.surface, borderTopColor: theme.colors.border }]}>
-          <Image source={{ uri: pendingImageUri }} style={styles.imagePreviewThumb} />
+          <Image source={{ uri: pendingImageUri }} style={styles.imagePreviewThumb} accessibilityLabel={t("a11y.photoPreview")} />
           <Text style={[styles.imagePreviewLabel, { color: theme.colors.textSecondary }]} numberOfLines={1}>
             {t("coach.photoContext").substring(0, 40)}…
           </Text>
           <TouchableOpacity
             onPress={() => { setPendingImageUri(null); setPendingImageBase64(null); setPendingImageMime("image/jpeg"); }}
+            accessibilityRole="button"
+            accessibilityLabel={t("a11y.removePhoto")}
+            hitSlop={touchHitSlop(30)}
             style={[styles.imagePreviewClose, { backgroundColor: theme.colors.error + "20" }]}
           >
             <X color={theme.colors.error} size={16} />
@@ -555,6 +536,9 @@ export default function CoachScreen() {
           <View style={styles.mediaButtons}>
             <TouchableOpacity
               onPress={handleCamera}
+              accessibilityRole="button"
+              accessibilityLabel={t("a11y.takePhoto")}
+              hitSlop={touchHitSlop(38)}
               disabled={isSending}
               style={[styles.mediaBtn, { backgroundColor: theme.colors.primary + "15" }]}
               testID="coach.camera"
@@ -563,6 +547,9 @@ export default function CoachScreen() {
             </TouchableOpacity>
             <TouchableOpacity
               onPress={handleGallery}
+              accessibilityRole="button"
+              accessibilityLabel={t("a11y.pickPhoto")}
+              hitSlop={touchHitSlop(38)}
               disabled={isSending}
               style={[styles.mediaBtn, { backgroundColor: theme.colors.primary + "15" }]}
               testID="coach.gallery"
@@ -585,9 +572,14 @@ export default function CoachScreen() {
               multiline
               maxLength={1200}
               testID="coach.input"
+              accessibilityLabel={t("coach.inputPlaceholder")}
             />
-            <TouchableOpacity
+            <PressScale
               onPress={() => handleSend()}
+              accessibilityRole="button"
+              accessibilityLabel={t("a11y.send")}
+              accessibilityState={{ disabled: (!input.trim() && !pendingImageUri) || isSending }}
+              hitSlop={touchHitSlop(40)}
               disabled={(!input.trim() && !pendingImageUri) || isSending}
               style={[
                 styles.sendButton,
@@ -599,7 +591,7 @@ export default function CoachScreen() {
               testID="coach.send"
             >
               <Send color="#FFFFFF" size={18} />
-            </TouchableOpacity>
+            </PressScale>
           </View>
         </View>
       </KeyboardAvoidingView>

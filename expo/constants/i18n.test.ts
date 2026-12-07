@@ -9,6 +9,8 @@ const KEYS = Object.keys(en);
 
 const SAME_AS_ENGLISH_ALLOWED = new Set([
   'Facebook',
+  'GitHub',
+  'LinkedIn',
   'kcal',
   '× 1000 m',
   'Timer',
@@ -29,6 +31,19 @@ const SAME_AS_ENGLISH_ALLOWED = new Set([
   'Version {version}',
   'made by mikaté production.',
   'Photo',
+  'OK',
+  'Total',
+  'Min',
+  'Ex',
+  'Cal/10',
+  'Cardio',
+  'Yoga',
+  'Asia',
+  'Europe',
+  'Oceania',
+  'Continent',
+  'Muscles',
+  'Instructions',
 ]);
 
 const dictFor = (code: string): Dictionary => (DICTS as Record<string, Dictionary | undefined>)[code] ?? {};

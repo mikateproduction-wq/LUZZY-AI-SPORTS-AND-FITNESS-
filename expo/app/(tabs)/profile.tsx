@@ -9,15 +9,14 @@ import {
   Alert,
   Image,
   Animated,
-  Linking,
   ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
-import { User as UserIcon, Save, Edit, Camera, Trophy, Shield, Star, Diamond, LogOut, Trash2 } from 'lucide-react-native';
+import { User as UserIcon, Save, Edit, Camera, Trophy, Shield, Star, Diamond, LogOut, Trash2, Settings } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
 
-import { BrandIcon } from '@/components/BrandIcon';
+import { SocialLinks } from '@/components/SocialLinks';
 import { useProfile } from '@/contexts/ProfileContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { ConfirmSignOutModal } from '@/components/ConfirmSignOutModal';
@@ -27,6 +26,8 @@ import { getAvatarSignedUrl, mimeTypeFromUri, uploadAvatar, MAX_AVATAR_BYTES, ty
 import { OwnProfileSection } from '@/components/OwnProfileSection';
 import { useTheme } from '@/contexts/ThemeContext';
 import { useLanguage } from '@/contexts/LanguageContext';
+import { useDialog } from '@/components/DialogProvider';
+import { touchHitSlop } from '@/lib/a11y';
 import { Gender, FitnessLevel, FitnessGoal, ActivityLevel, Rank } from '@/types/fitness';
 import { logger } from '@/utils/logger';
 import { clampInt, sanitizeName, sanitizeText } from '@/utils/validation';
@@ -45,64 +46,13 @@ const RANK_ICONS: Record<Rank, React.ComponentType<{ color: string; size: number
   diamond: Diamond,
 };
 
-/** Textes de la zone compte. Français et anglais ; les autres langues suivent l'anglais. */
-const ACCOUNT_STRINGS = {
-  fr: {
-    accountTitle: 'Mon compte',
-    signOut: 'Se déconnecter',
-    signOutFailed: 'Déconnexion impossible. Réessayez.',
-    dangerTitle: 'Zone de danger',
-    dangerHint: 'La suppression de votre compte est définitive.',
-    deleteAccount: 'Supprimer mon compte',
-  },
-  en: {
-    accountTitle: 'My account',
-    signOut: 'Sign out',
-    signOutFailed: 'Sign out failed. Please retry.',
-    dangerTitle: 'Danger zone',
-    dangerHint: 'Deleting your account is permanent.',
-    deleteAccount: 'Delete my account',
-  },
-} as const;
-
-/** Textes de la photo de profil. Français et anglais ; les autres langues suivent l'anglais. */
-const AVATAR_STRINGS = {
-  fr: {
-    takePhoto: 'Prendre une photo',
-    pickGallery: 'Choisir depuis la galerie',
-    cancel: 'Annuler',
-    tooLarge: 'Image trop volumineuse (max 2 Mo).',
-    unsupported: 'Format non supporté. Utilisez JPG, PNG ou WEBP.',
-    invalidSignature: "Ce fichier n'est pas une image valide.",
-    typeMismatch: 'Le contenu du fichier ne correspond pas à son format.',
-    readFailed: "Lecture de l'image impossible. Réessayez.",
-    unauthorized: 'Session expirée. Reconnectez-vous.',
-    network: 'Pas de connexion internet. Réessayez.',
-    server: "Envoi de la photo impossible. Réessayez.",
-  },
-  en: {
-    takePhoto: 'Take a photo',
-    pickGallery: 'Choose from gallery',
-    cancel: 'Cancel',
-    tooLarge: 'Image too large (max 2 MB).',
-    unsupported: 'Unsupported format. Use JPG, PNG or WEBP.',
-    invalidSignature: 'This file is not a valid image.',
-    typeMismatch: 'The file content does not match its format.',
-    readFailed: 'Could not read the image. Please retry.',
-    unauthorized: 'Session expired. Please sign in again.',
-    network: 'No internet connection. Please retry.',
-    server: 'Could not upload the photo. Please retry.',
-  },
-} as const;
-
 export default function ProfileScreen() {
   const { theme, themeOpacity } = useTheme();
   const { profile, updateProfile, xp, rankInfo, clearAllLocalData } = useProfile();
-  const { t, language } = useLanguage();
+  const { t } = useLanguage();
+  const { showError } = useDialog();
   const { signOut, profile: authProfile, user } = useAuth();
   const router = useRouter();
-  const a = language === 'fr' ? ACCOUNT_STRINGS.fr : ACCOUNT_STRINGS.en;
-  const v = language === 'fr' ? AVATAR_STRINGS.fr : AVATAR_STRINGS.en;
   const [isEditing, setIsEditing] = useState(!profile);
   const [age, setAge] = useState(profile?.age?.toString() || '');
   const [height, setHeight] = useState(profile?.height?.toString() || '');
@@ -176,7 +126,7 @@ export default function ProfileScreen() {
       router.replace('/auth');
     } catch (err) {
       logger.error('[Profile] sign-out failed', err);
-      setSignOutError(a.signOutFailed);
+      setSignOutError(t('profile.signOutFailed'));
     } finally {
       setSignOutBusy(false);
     }
@@ -251,35 +201,35 @@ export default function ProfileScreen() {
     (reason: AvatarFailure): string => {
       switch (reason) {
         case 'too_large':
-          return v.tooLarge;
+          return t('avatar.tooLarge');
         case 'unsupported_type':
-          return v.unsupported;
+          return t('avatar.unsupported');
         case 'invalid_signature':
-          return v.invalidSignature;
+          return t('avatar.invalidSignature');
         case 'type_mismatch':
-          return v.typeMismatch;
+          return t('avatar.typeMismatch');
         case 'read_failed':
-          return v.readFailed;
+          return t('avatar.readFailed');
         case 'unauthorized':
         case 'invalid_user':
-          return v.unauthorized;
+          return t('avatar.unauthorized');
         case 'network':
-          return v.network;
+          return t('avatar.network');
         default:
-          return v.server;
+          return t('avatar.server');
       }
     },
-    [v]
+    [t]
   );
 
   const applyPickedPhoto = useCallback(
     async (asset: ImagePicker.ImagePickerAsset) => {
       if (!userId) {
-        Alert.alert(t('profile.permissionTitle'), v.unauthorized);
+        void showError(t('avatar.unauthorized'), t('profile.permissionTitle'));
         return;
       }
       if (typeof asset.fileSize === 'number' && asset.fileSize > MAX_AVATAR_BYTES) {
-        Alert.alert(t('profile.permissionTitle'), v.tooLarge);
+        void showError(t('avatar.tooLarge'), t('profile.permissionTitle'));
         return;
       }
 
@@ -287,19 +237,19 @@ export default function ProfileScreen() {
       try {
         const result = await uploadAvatar(userId, asset.uri, asset.mimeType ?? mimeTypeFromUri(asset.uri));
         if (!result.ok) {
-          Alert.alert(t('profile.permissionTitle'), avatarErrorText(result.reason));
+          void showError(avatarErrorText(result.reason), t('profile.permissionTitle'));
           return;
         }
         avatarRetried.current = false;
         await loadAvatar();
       } catch (e) {
         logger.error('[Profile] photo upload error', e);
-        Alert.alert(t('profile.permissionTitle'), v.server);
+        void showError(t('avatar.server'), t('profile.permissionTitle'));
       } finally {
         setIsSavingPhoto(false);
       }
     },
-    [avatarErrorText, loadAvatar, t, userId, v]
+    [avatarErrorText, loadAvatar, t, userId, showError]
   );
 
   const pickImage = useCallback(async () => {
@@ -307,7 +257,7 @@ export default function ProfileScreen() {
       const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
 
       if (permissionResult.granted === false) {
-        Alert.alert(t('profile.permissionTitle'), t('profile.permissionMessage'));
+        void showError(t('profile.permissionMessage'), t('profile.permissionTitle'));
         return;
       }
 
@@ -323,15 +273,15 @@ export default function ProfileScreen() {
       }
     } catch (e) {
       logger.error('[Profile] pickImage error', e);
-      Alert.alert(t('profile.permissionTitle'), "Sélection de l'image impossible. Réessayez.");
+      void showError(t('avatar.pickError'), t('profile.permissionTitle'));
     }
-  }, [applyPickedPhoto, t]);
+  }, [applyPickedPhoto, showError, t]);
 
   const takePhoto = useCallback(async () => {
     try {
       const permissionResult = await ImagePicker.requestCameraPermissionsAsync();
       if (permissionResult.granted === false) {
-        Alert.alert(t('profile.permissionTitle'), t('profile.permissionMessage'));
+        void showError(t('profile.permissionMessage'), t('profile.permissionTitle'));
         return;
       }
 
@@ -346,21 +296,21 @@ export default function ProfileScreen() {
       }
     } catch (e) {
       logger.error('[Profile] takePhoto error', e);
-      Alert.alert(t('profile.permissionTitle'), 'Prise de photo impossible. Réessayez.');
+      void showError(t('avatar.cameraError'), t('profile.permissionTitle'));
     }
-  }, [applyPickedPhoto, t]);
+  }, [applyPickedPhoto, showError, t]);
 
   const handleAvatarPress = useCallback(() => {
     Alert.alert(
       t('profile.title'),
       undefined,
       [
-        { text: v.takePhoto, onPress: () => void takePhoto() },
-        { text: v.pickGallery, onPress: () => void pickImage() },
-        { text: v.cancel, style: 'cancel' },
+        { text: t('avatar.takePhoto'), onPress: () => void takePhoto() },
+        { text: t('avatar.pickGallery'), onPress: () => void pickImage() },
+        { text: t('common.cancel'), style: 'cancel' },
       ]
     );
-  }, [pickImage, t, takePhoto, v]);
+  }, [pickImage, t, takePhoto]);
 
   const handleSave = () => {
     // Server-mirrored validation: bounds enforced again before persisting
@@ -368,17 +318,17 @@ export default function ProfileScreen() {
     const safeRestrictions = sanitizeText(medicalRestrictions);
     const safeAge = clampInt(age, 10, 100, NaN as unknown as number);
     if (Number.isNaN(safeAge)) {
-      Alert.alert('Error', t('profile.errorAge'));
+      void showError(t('profile.errorAge'));
       return;
     }
     const safeHeight = clampInt(height, 80, 250, NaN as unknown as number);
     if (Number.isNaN(safeHeight)) {
-      Alert.alert('Error', t('profile.errorHeight'));
+      void showError(t('profile.errorHeight'));
       return;
     }
     const safeWeight = clampInt(weight, 25, 400, NaN as unknown as number);
     if (Number.isNaN(safeWeight)) {
-      Alert.alert('Error', t('profile.errorWeight'));
+      void showError(t('profile.errorWeight'));
       return;
     }
 
@@ -394,7 +344,7 @@ export default function ProfileScreen() {
     });
 
     setIsEditing(false);
-    Alert.alert(t('profile.successTitle'), t('profile.successMessage'));
+    void showError(t('profile.successMessage'), t('profile.successTitle'));
   };
 
   const SelectOption = ({
@@ -417,6 +367,9 @@ export default function ProfileScreen() {
       ]}
       onPress={onPress}
       disabled={!isEditing}
+      hitSlop={touchHitSlop(44)}
+      accessibilityRole="button"
+      accessibilityState={{ selected: isSelected, disabled: !isEditing }}
     >
       <Text
         style={[
@@ -435,18 +388,32 @@ export default function ProfileScreen() {
     <Animated.View style={{ flex: 1, opacity: themeOpacity }}>
       <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]} edges={['top']}>
       <View style={styles.header}>
-        <View>
-          <Text style={[styles.title, { color: theme.colors.text }]}>{t('profile.title')}</Text>
+        <View style={styles.headerText}>
+          <Text style={[styles.title, { color: theme.colors.text }]} accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{t('profile.title')}</Text>
           <Text style={[styles.subtitle, { color: theme.colors.textSecondary }]}>
             {t('profile.subtitle')}
           </Text>
         </View>
-        <TouchableOpacity
-          style={[styles.editButton, { backgroundColor: theme.colors.surface }]}
-          onPress={() => setIsEditing(!isEditing)}
-        >
-          <Edit color={theme.colors.primary} size={20} />
-        </TouchableOpacity>
+        <View style={styles.headerActions}>
+          <TouchableOpacity
+            style={[styles.settingsButton, { backgroundColor: theme.colors.surface }]}
+            onPress={() => router.push('/settings')}
+            activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityLabel={t('profile.openSettings')}
+          >
+            <Settings color={theme.colors.text} size={20} />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.editButton, { backgroundColor: theme.colors.surface }]}
+            onPress={() => setIsEditing(!isEditing)}
+            accessibilityRole="button"
+            accessibilityLabel={isEditing ? t('a11y.cancelEdit') : t('a11y.editProfile')}
+            hitSlop={touchHitSlop(40)}
+          >
+            <Edit color={theme.colors.primary} size={20} />
+          </TouchableOpacity>
+        </View>
       </View>
 
       <ScrollView
@@ -457,6 +424,9 @@ export default function ProfileScreen() {
         <TouchableOpacity
           style={styles.avatarWrapper}
           onPress={handleAvatarPress}
+          accessibilityRole="button"
+          accessibilityLabel={t('a11y.changeAvatar')}
+          accessibilityState={{ busy: isSavingPhoto, disabled: isSavingPhoto }}
           activeOpacity={0.8}
           disabled={isSavingPhoto}
         >
@@ -466,6 +436,7 @@ export default function ProfileScreen() {
             ) : avatarUrl ? (
               <Image
                 source={{ uri: avatarUrl }}
+                accessibilityLabel={t('a11y.avatar')}
                 style={styles.avatarImage}
                 onError={() => {
                   if (!avatarRetried.current) {
@@ -590,6 +561,7 @@ export default function ProfileScreen() {
                 value={age}
                 onChangeText={setAge}
                 placeholder={t('profile.agePlaceholder')}
+                accessibilityLabel={t('profile.age')}
                 placeholderTextColor={theme.colors.textSecondary}
                 keyboardType="numeric"
                 editable={isEditing}
@@ -610,6 +582,7 @@ export default function ProfileScreen() {
                 value={height}
                 onChangeText={setHeight}
                 placeholder={t('profile.heightPlaceholder')}
+                accessibilityLabel={t('profile.height')}
                 placeholderTextColor={theme.colors.textSecondary}
                 keyboardType="numeric"
                 editable={isEditing}
@@ -631,6 +604,7 @@ export default function ProfileScreen() {
               value={weight}
               onChangeText={setWeight}
               placeholder={t('profile.weightPlaceholder')}
+              accessibilityLabel={t('profile.weight')}
               placeholderTextColor={theme.colors.textSecondary}
               keyboardType="numeric"
               editable={isEditing}
@@ -772,6 +746,7 @@ export default function ProfileScreen() {
               value={medicalRestrictions}
               onChangeText={setMedicalRestrictions}
               placeholder={t('profile.medicalRestrictionsPlaceholder')}
+              accessibilityLabel={t('profile.medicalRestrictions')}
               placeholderTextColor={theme.colors.textSecondary}
               multiline
               numberOfLines={4}
@@ -783,6 +758,7 @@ export default function ProfileScreen() {
             <TouchableOpacity
               style={[styles.saveButton, { backgroundColor: theme.colors.primary }]}
               onPress={handleSave}
+              accessibilityRole="button"
             >
               <Save color="#FFFFFF" size={20} />
               <Text style={styles.saveButtonText}>{t('profile.saveProfile')}</Text>
@@ -792,58 +768,33 @@ export default function ProfileScreen() {
 
         <View style={[styles.socialCard, { backgroundColor: theme.colors.surface }]}>
           <Text style={[styles.socialTitle, { color: theme.colors.textSecondary }]}>{t('social.followUs')}</Text>
-          <View style={styles.socialRow}>
-            <TouchableOpacity
-              style={[styles.socialButton, styles.socialX]}
-              onPress={() => Linking.openURL('https://x.com/mikatproduction')}
-              activeOpacity={0.8}
-            >
-              <BrandIcon name="x" size={18} color="#FFFFFF" />
-              <Text style={styles.socialButtonText}>@mikatproduction</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.socialButton, styles.socialFacebook]}
-              onPress={() => Linking.openURL('https://web.facebook.com/profile.php?id=61588056604314')}
-              activeOpacity={0.8}
-            >
-              <BrandIcon name="facebook" size={20} color="#FFFFFF" />
-              <Text style={styles.socialButtonText}>{t('social.facebook')}</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.socialButton, styles.socialInstagram]}
-              onPress={() => Linking.openURL('https://www.instagram.com/mikateproduction01/')}
-              activeOpacity={0.8}
-            >
-              <BrandIcon name="instagram" size={20} color="#FFFFFF" />
-              <Text style={styles.socialButtonText}>@mikateproduction01</Text>
-            </TouchableOpacity>
-          </View>
+          <SocialLinks />
         </View>
 
         <View style={[styles.accountCard, { backgroundColor: theme.colors.surface }]}>
-          <Text style={[styles.socialTitle, { color: theme.colors.textSecondary }]}>{a.accountTitle}</Text>
+          <Text style={[styles.socialTitle, { color: theme.colors.textSecondary }]} accessibilityRole="header">{t('profile.accountTitle')}</Text>
           <TouchableOpacity
             style={[styles.signOutButton, { borderColor: theme.colors.border, backgroundColor: theme.colors.background }]}
             onPress={openSignOut}
+            accessibilityRole="button"
             activeOpacity={0.7}
           >
             <LogOut color={theme.colors.text} size={18} />
-            <Text style={[styles.signOutButtonText, { color: theme.colors.text }]}>{a.signOut}</Text>
+            <Text style={[styles.signOutButtonText, { color: theme.colors.text }]}>{t('auth.signOut')}</Text>
           </TouchableOpacity>
         </View>
 
         <View style={[styles.dangerCard, { borderColor: theme.colors.error, backgroundColor: theme.colors.surface }]}>
-          <Text style={[styles.dangerTitle, { color: theme.colors.error }]}>{a.dangerTitle}</Text>
-          <Text style={[styles.dangerHint, { color: theme.colors.textSecondary }]}>{a.dangerHint}</Text>
+          <Text style={[styles.dangerTitle, { color: theme.colors.error }]}>{t('profile.dangerTitle')}</Text>
+          <Text style={[styles.dangerHint, { color: theme.colors.textSecondary }]}>{t('profile.dangerHint')}</Text>
           <TouchableOpacity
             style={[styles.deleteButton, { backgroundColor: theme.colors.error }]}
             onPress={() => void openDelete()}
+            accessibilityRole="button"
             activeOpacity={0.8}
           >
             <Trash2 color="#FFFFFF" size={18} />
-            <Text style={styles.deleteButtonText}>{a.deleteAccount}</Text>
+            <Text style={styles.deleteButtonText}>{t('deleteAccount.title')}</Text>
           </TouchableOpacity>
         </View>
       </ScrollView>
@@ -884,6 +835,11 @@ const styles = StyleSheet.create({
     paddingTop: 16,
     paddingBottom: 24,
   },
+  headerText: {
+    flex: 1,
+    minWidth: 0,
+    marginRight: 12,
+  },
   title: {
     fontSize: 32,
     fontWeight: '700' as const,
@@ -891,6 +847,18 @@ const styles = StyleSheet.create({
   },
   subtitle: {
     fontSize: 14,
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  settingsButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   editButton: {
     width: 40,
@@ -1104,33 +1072,6 @@ const styles = StyleSheet.create({
     letterSpacing: 1.5,
     textAlign: 'center' as const,
     textTransform: 'uppercase' as const,
-  },
-  socialRow: {
-    flexDirection: 'column' as const,
-    gap: 10,
-  },
-  socialButton: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    paddingVertical: 13,
-    paddingHorizontal: 18,
-    borderRadius: 14,
-    gap: 12,
-  },
-  socialX: {
-    backgroundColor: '#000000',
-  },
-  socialFacebook: {
-    backgroundColor: '#1877F2',
-  },
-  socialInstagram: {
-    backgroundColor: '#E1306C',
-  },
-  socialButtonText: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '600' as const,
-    flex: 1,
   },
   accountCard: {
     borderRadius: 20,

@@ -3,6 +3,7 @@ import { View, StyleSheet } from 'react-native';
 import Svg, { Circle, Line, Path, Rect } from 'react-native-svg';
 import { useTheme } from '@/contexts/ThemeContext';
 import { getExercisePose, type ExercisePoseDef, type JointKey, type PropDef, type Pt } from '@/data/exercisePoses';
+import { useLanguage } from '@/contexts/LanguageContext';
 
 interface ExerciseDiagramProps {
   exerciseId: string;
@@ -73,6 +74,7 @@ function propShape(prop: PropDef, fit: Fit, color: string, sw: number, fill: str
 }
 
 export default function ExerciseDiagram({ exerciseId, size = 200 }: ExerciseDiagramProps) {
+  const { t } = useLanguage();
   const { theme } = useTheme();
   const body = theme.colors.text;
   const accent = theme.colors.primary;
@@ -100,7 +102,7 @@ export default function ExerciseDiagram({ exerciseId, size = 200 }: ExerciseDiag
   const [gx2, gy2] = fit([Math.max(pose.al[0], pose.ar[0], pose.wl[0], pose.wr[0]) + 40, groundY]);
 
   return (
-    <View style={[styles.wrap, { width: size, height: size }]} accessibilityLabel="Exercise diagram">
+    <View style={[styles.wrap, { width: size, height: size }]} accessibilityLabel={t('a11y.exerciseDiagram')}>
       <Svg width={size} height={size} viewBox={`0 0 ${VIEW} ${VIEW}`}>
         {prop ? propShape(prop, fit, accent, Math.max(2, limbW * 0.6), surface) : null}
         <Line x1={gx1} y1={gy1} x2={gx2} y2={gy2} stroke={accent} strokeWidth={1.2} opacity={0.35} />

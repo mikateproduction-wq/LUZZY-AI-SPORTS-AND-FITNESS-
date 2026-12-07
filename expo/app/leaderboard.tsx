@@ -1,45 +1,23 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { View, Text, Pressable, FlatList, StyleSheet, ActivityIndicator, SafeAreaView } from 'react-native';
+import { Trophy } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
 
 import { useAuth } from '@/contexts/AuthContext';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useTheme } from '@/contexts/ThemeContext';
-import { CONTINENTS, CONTINENT_LABELS_FR, getCountry, type Continent } from '@/data/countries';
+import { CONTINENTS, getCountry, type Continent } from '@/data/countries';
+import { CONTINENT_KEYS } from '@/constants/i18n';
+import { EmptyState } from '@/components/EmptyState';
 import { fetchLeaderboard, type LeaderboardRow, type LeaderboardScope } from '@/lib/supabase';
+import { touchHitSlop } from '@/lib/a11y';
 import { logger } from '@/utils/logger';
-
-const STRINGS = {
-  fr: {
-    title: 'Classements',
-    world: 'Monde',
-    continent: 'Continent',
-    country: 'Mon pays',
-    empty: 'Aucun joueur classé pour le moment.',
-    error: 'Impossible de charger le classement.',
-    retry: 'Réessayer',
-    xp: 'XP',
-    back: 'Retour',
-  },
-  en: {
-    title: 'Leaderboards',
-    world: 'World',
-    continent: 'Continent',
-    country: 'My country',
-    empty: 'No ranked players yet.',
-    error: 'Could not load the leaderboard.',
-    retry: 'Retry',
-    xp: 'XP',
-    back: 'Back',
-  },
-} as const;
 
 export default function LeaderboardScreen() {
   const router = useRouter();
   const { profile } = useAuth();
-  const { language } = useLanguage();
+  const { t } = useLanguage();
   const { theme } = useTheme();
-  const s = language === 'fr' ? STRINGS.fr : STRINGS.en;
 
   const [scope, setScope] = useState<LeaderboardScope>('world');
   const [continent, setContinent] = useState<Continent>('europe');
@@ -82,41 +60,69 @@ export default function LeaderboardScreen() {
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: theme.colors.background }]}>
       <View style={styles.header}>
-        <Pressable onPress={() => router.back()} accessibilityRole="button">
-          <Text style={{ color: theme.colors.primary, fontWeight: '600' }}>{s.back}</Text>
+        <Pressable onPress={() => router.back()} accessibilityRole="button" hitSlop={touchHitSlop(20)}>
+          <Text style={{ color: theme.colors.primary, fontWeight: '600' }}>{t('common.back')}</Text>
         </Pressable>
-        <Text style={[styles.title, { color: theme.colors.text }]}>{s.title}</Text>
+        <Text style={[styles.title, { color: theme.colors.text }]} accessibilityRole="header">{t('leaderboard.title')}</Text>
       </View>
 
       <View style={styles.chips}>
-        <Pressable style={chip(scope === 'world')} onPress={() => setScope('world')} accessibilityRole="button">
-          <Text style={{ color: scope === 'world' ? '#FFFFFF' : theme.colors.text }}>{s.world}</Text>
+        <Pressable
+          style={chip(scope === 'world')}
+          onPress={() => setScope('world')}
+          accessibilityRole="button"
+          accessibilityState={{ selected: scope === 'world' }}
+          hitSlop={touchHitSlop(34)}
+        >
+          <Text style={{ color: scope === 'world' ? '#FFFFFF' : theme.colors.text }}>{t('leaderboard.world')}</Text>
         </Pressable>
-        <Pressable style={chip(scope === 'continent')} onPress={() => setScope('continent')} accessibilityRole="button">
-          <Text style={{ color: scope === 'continent' ? '#FFFFFF' : theme.colors.text }}>{s.continent}</Text>
+        <Pressable
+          style={chip(scope === 'continent')}
+          onPress={() => setScope('continent')}
+          accessibilityRole="button"
+          accessibilityState={{ selected: scope === 'continent' }}
+          hitSlop={touchHitSlop(34)}
+        >
+          <Text style={{ color: scope === 'continent' ? '#FFFFFF' : theme.colors.text }}>{t('leaderboard.continent')}</Text>
         </Pressable>
-        <Pressable style={chip(scope === 'country')} onPress={() => setScope('country')} accessibilityRole="button">
-          <Text style={{ color: scope === 'country' ? '#FFFFFF' : theme.colors.text }}>{s.country}</Text>
+        <Pressable
+          style={chip(scope === 'country')}
+          onPress={() => setScope('country')}
+          accessibilityRole="button"
+          accessibilityState={{ selected: scope === 'country' }}
+          hitSlop={touchHitSlop(34)}
+        >
+          <Text style={{ color: scope === 'country' ? '#FFFFFF' : theme.colors.text }}>{t('leaderboard.country')}</Text>
         </Pressable>
       </View>
 
       {scope === 'continent' ? (
         <View style={styles.chips}>
           {CONTINENTS.map((c) => (
-            <Pressable key={c} style={chip(continent === c)} onPress={() => setContinent(c)} accessibilityRole="button">
-              <Text style={{ color: continent === c ? '#FFFFFF' : theme.colors.text }}>{CONTINENT_LABELS_FR[c]}</Text>
+            <Pressable
+              key={c}
+              style={chip(continent === c)}
+              onPress={() => setContinent(c)}
+              accessibilityRole="button"
+              accessibilityState={{ selected: continent === c }}
+              hitSlop={touchHitSlop(34)}
+            >
+              <Text style={{ color: continent === c ? '#FFFFFF' : theme.colors.text }}>{t(CONTINENT_KEYS[c])}</Text>
             </Pressable>
           ))}
         </View>
       ) : null}
 
       {loading ? (
-        <ActivityIndicator style={styles.loader} color={theme.colors.primary} />
+        <View style={styles.loadingRow}>
+          <ActivityIndicator size="small" color={theme.colors.primary} />
+          <Text style={{ color: theme.colors.textSecondary }}>{t('common.loading')}</Text>
+        </View>
       ) : failed ? (
         <View style={styles.center}>
-          <Text style={{ color: theme.colors.textSecondary, marginBottom: 12 }}>{s.error}</Text>
-          <Pressable onPress={load} accessibilityRole="button">
-            <Text style={{ color: theme.colors.primary, fontWeight: '600' }}>{s.retry}</Text>
+          <Text style={{ color: theme.colors.textSecondary, marginBottom: 12 }}>{t('leaderboard.error')}</Text>
+          <Pressable onPress={load} accessibilityRole="button" hitSlop={touchHitSlop(20)}>
+            <Text style={{ color: theme.colors.primary, fontWeight: '600' }}>{t('common.retry')}</Text>
           </Pressable>
         </View>
       ) : (
@@ -124,7 +130,13 @@ export default function LeaderboardScreen() {
           data={rows}
           keyExtractor={(item) => `${item.rank}-${item.pseudo}`}
           ListEmptyComponent={
-            <Text style={[styles.empty, { color: theme.colors.textSecondary }]}>{s.empty}</Text>
+            <EmptyState
+              icon={Trophy}
+              title={t('leaderboard.emptyTitle')}
+              message={t('leaderboard.empty')}
+              actionLabel={t('common.refresh')}
+              onAction={load}
+            />
           }
           renderItem={({ item }) => (
             <View style={[styles.row, { borderBottomColor: theme.colors.border }]}>
@@ -136,7 +148,7 @@ export default function LeaderboardScreen() {
                 </Text>
               </View>
               <Text style={{ color: theme.colors.primary, fontWeight: '700' }}>
-                {item.xp} {s.xp}
+                {item.xp} XP
               </Text>
             </View>
           )}
@@ -152,9 +164,8 @@ const styles = StyleSheet.create({
   header: { paddingHorizontal: 20, paddingTop: 8, gap: 8 },
   title: { fontSize: 26, fontWeight: '700' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 20, paddingVertical: 12 },
-  loader: { marginTop: 40 },
+  loadingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, marginTop: 40 },
   center: { alignItems: 'center', marginTop: 40, paddingHorizontal: 20 },
-  empty: { textAlign: 'center', marginTop: 40 },
   row: {
     flexDirection: 'row',
     alignItems: 'center',

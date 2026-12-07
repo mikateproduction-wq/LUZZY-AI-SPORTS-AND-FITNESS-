@@ -5,7 +5,7 @@ import React, { useEffect, useRef, useState, useCallback } from "react";
 import { Animated, Easing, StyleSheet, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 
-import { LanguageProvider } from "@/contexts/LanguageContext";
+import { LanguageProvider, useLanguage } from "@/contexts/LanguageContext";
 import { ThemeProvider } from "@/contexts/ThemeContext";
 import { ProfileProvider } from "@/contexts/ProfileContext";
 import { ActivityProvider } from "@/contexts/ActivityContext";
@@ -13,6 +13,7 @@ import { NotificationProvider } from "@/contexts/NotificationContext";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import IntroVideoOverlay from "@/components/IntroVideoOverlay";
 import { ResponsiveFrame } from "@/components/ResponsiveFrame";
+import { DialogProvider } from "@/components/DialogProvider";
 import LoadingOverlay from "@/components/LoadingOverlay";
 import { logger } from "@/utils/logger";
 
@@ -48,16 +49,19 @@ function StartupRouteController({ enabled, onReady }: StartupRouteControllerProp
 }
 
 function RootLayoutNav() {
+  const { t } = useLanguage();
   return (
     <ResponsiveFrame>
-      <Stack screenOptions={{ headerBackTitle: "Back" }}>
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="auth" options={{ headerShown: false, presentation: "fullScreenModal" }} />
-        <Stack.Screen name="onboarding" options={{ headerShown: false, gestureEnabled: false }} />
-        <Stack.Screen name="leaderboard" options={{ headerShown: false }} />
-        <Stack.Screen name="exercise/[id]" options={{ headerShown: false }} />
-        <Stack.Screen name="+not-found" />
-      </Stack>
+      <DialogProvider>
+        <Stack screenOptions={{ headerBackTitle: t("common.back") }}>
+          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+          <Stack.Screen name="auth" options={{ headerShown: false, presentation: "fullScreenModal" }} />
+          <Stack.Screen name="onboarding" options={{ headerShown: false, gestureEnabled: false }} />
+          <Stack.Screen name="leaderboard" options={{ headerShown: false }} />
+          <Stack.Screen name="exercise/[id]" options={{ headerShown: false }} />
+          <Stack.Screen name="+not-found" />
+        </Stack>
+      </DialogProvider>
     </ResponsiveFrame>
   );
 }

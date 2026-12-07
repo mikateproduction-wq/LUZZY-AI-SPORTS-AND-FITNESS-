@@ -23,6 +23,7 @@ export function AuthBackground({ children }: AuthBackgroundProps) {
     return (
       <ImageBackground
         source={AUTH_BACKGROUND_IMAGE_SOURCE}
+        accessible={false}
         style={styles.fill}
         resizeMode="cover"
       >

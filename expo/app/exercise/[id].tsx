@@ -27,6 +27,7 @@ import { useActivity } from '@/contexts/ActivityContext';
 import { useProfile } from '@/contexts/ProfileContext';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { getExerciseTranslation } from '@/data/exerciseTranslations';
+import { touchHitSlop } from '@/lib/a11y';
 import Exercise3DAnimation from '@/components/Exercise3DAnimation';
 import { logger } from '@/utils/logger';
 import { useResponsive } from '@/hooks/useResponsive';
@@ -155,7 +156,7 @@ export default function ExerciseDetailScreen() {
       <Animated.View style={{ flex: 1, opacity: themeOpacity }}>
         <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]}>
           <Text style={[styles.errorText, { color: theme.colors.text }]}>
-            Exercise not found
+            {t('exercise.notFound')}
           </Text>
         </SafeAreaView>
       </Animated.View>
@@ -177,11 +178,14 @@ export default function ExerciseDetailScreen() {
           <TouchableOpacity
             style={[styles.backButton, { backgroundColor: theme.colors.surface }]}
             onPress={() => router.back()}
+            hitSlop={touchHitSlop(40)}
+            accessibilityRole="button"
+            accessibilityLabel={t('common.back')}
           >
             <ArrowLeft color={theme.colors.text} size={24} />
           </TouchableOpacity>
-          <Text style={[styles.headerTitle, { color: theme.colors.text }]}>
-            Détails
+          <Text style={[styles.headerTitle, { color: theme.colors.text }]} accessibilityRole="header">
+            {t('exercise.details')}
           </Text>
           <View style={styles.headerSpacer} />
         </View>
@@ -194,6 +198,7 @@ export default function ExerciseDetailScreen() {
           <View style={[styles.imageContainer, { width: frameWidth, height: heroHeight }]}>
             <Image
               source={{ uri: exercise.imageUrl }}
+              accessibilityLabel={t('a11y.exerciseImage', { name: displayName })}
               style={styles.exerciseImage}
               resizeMode="cover"
             />
@@ -256,7 +261,7 @@ export default function ExerciseDetailScreen() {
                   {exercise.duration}m
                 </Text>
                 <Text style={[styles.statLabel, { color: theme.colors.textSecondary }]}>
-                  Durée
+                  {t('exercise.duration')}
                 </Text>
               </View>
 
@@ -266,7 +271,7 @@ export default function ExerciseDetailScreen() {
                   {exercise.caloriesBurn}
                 </Text>
                 <Text style={[styles.statLabel, { color: theme.colors.textSecondary }]}>
-                  Calories
+                  {t('activity.calories')}
                 </Text>
               </View>
 
@@ -276,7 +281,7 @@ export default function ExerciseDetailScreen() {
                   {displayMuscles.length}
                 </Text>
                 <Text style={[styles.statLabel, { color: theme.colors.textSecondary }]}>
-                  Muscles
+                  {t('exercise.muscles')}
                 </Text>
               </View>
             </View>
@@ -284,7 +289,7 @@ export default function ExerciseDetailScreen() {
             {/* ── TIMER SECTION ── */}
             <View style={[styles.timerCard, { backgroundColor: theme.colors.surface }]}>
               <Text style={[styles.timerLabel, { color: theme.colors.textSecondary }]}>
-                Chronomètre d'exercice
+                {t('exercise.timer')}
               </Text>
 
               <View style={[styles.progressBarBg, { backgroundColor: theme.colors.border }]}>
@@ -302,7 +307,7 @@ export default function ExerciseDetailScreen() {
                   { color: getTimerColor(), transform: [{ scale: pulseAnim }] },
                 ]}
               >
-                {timerState === 'done' ? '✓ Terminé !' : formatTime(secondsLeft)}
+                {timerState === 'done' ? `✓ ${t('exercise.done')}` : formatTime(secondsLeft)}
               </Animated.Text>
 
               <View style={styles.timerButtons}>
@@ -310,6 +315,7 @@ export default function ExerciseDetailScreen() {
                   <TouchableOpacity
                     style={[styles.timerBtn, { backgroundColor: theme.colors.primary }]}
                     onPress={timerState === 'done' ? resetTimer : startTimer}
+                    accessibilityRole="button"
                   >
                     {timerState === 'done' ? (
                       <RotateCcw color="#FFF" size={20} />
@@ -317,7 +323,7 @@ export default function ExerciseDetailScreen() {
                       <Play color="#FFF" size={20} fill="#FFF" />
                     )}
                     <Text style={styles.timerBtnText}>
-                      {timerState === 'done' ? 'Recommencer' : 'Démarrer'}
+                      {timerState === 'done' ? t('exercise.restart') : t('exercise.start')}
                     </Text>
                   </TouchableOpacity>
                 ) : (
@@ -325,6 +331,7 @@ export default function ExerciseDetailScreen() {
                     <TouchableOpacity
                       style={[styles.timerBtn, { backgroundColor: theme.colors.warning, flex: 1 }]}
                       onPress={pauseTimer}
+                      accessibilityRole="button"
                     >
                       <Pause color="#FFF" size={20} fill="#FFF" />
                       <Text style={styles.timerBtnText}>{t('exercise.pause')}</Text>
@@ -332,6 +339,8 @@ export default function ExerciseDetailScreen() {
                     <TouchableOpacity
                       style={[styles.timerBtnSmall, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}
                       onPress={resetTimer}
+                      accessibilityRole="button"
+                      accessibilityLabel={t('a11y.resetTimer')}
                     >
                       <RotateCcw color={theme.colors.text} size={18} />
                     </TouchableOpacity>
@@ -341,6 +350,7 @@ export default function ExerciseDetailScreen() {
                   <TouchableOpacity
                     style={[styles.timerBtn, { backgroundColor: theme.colors.primary, flex: 1 }]}
                     onPress={startTimer}
+                    accessibilityRole="button"
                   >
                     <Play color="#FFF" size={20} fill="#FFF" />
                     <Text style={styles.timerBtnText}>{t('exercise.resume')}</Text>
@@ -351,7 +361,7 @@ export default function ExerciseDetailScreen() {
 
             <View style={[styles.diagramSection, { backgroundColor: theme.colors.surface }]}>
               <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>
-                Démonstration du mouvement
+                {t('exercise.demo')}
               </Text>
               <View style={styles.diagramContainer}>
                 <Exercise3DAnimation exerciseId={exercise.id} exerciseName={exercise.name} category={exercise.category} />
@@ -360,7 +370,7 @@ export default function ExerciseDetailScreen() {
 
             <View style={styles.section}>
               <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>
-                Muscles ciblés
+                {t('exercise.targetMuscles')}
               </Text>
               <View style={styles.musclesContainer}>
                 {displayMuscles.map((muscle, index) => (
@@ -378,7 +388,7 @@ export default function ExerciseDetailScreen() {
 
             <View style={styles.section}>
               <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>
-                Instructions
+                {t('exercise.instructions')}
               </Text>
               <View style={styles.instructionsContainer}>
                 {displayInstructions.map((instruction, index) => (
@@ -406,10 +416,10 @@ export default function ExerciseDetailScreen() {
                 <CheckCircle color={theme.colors.success} size={28} />
                 <View>
                   <Text style={[styles.completedTitle, { color: theme.colors.success }]}>
-                    Exercice terminé !
+                    {t('exercise.completedTitle')}
                   </Text>
                   <Text style={[styles.completedSub, { color: theme.colors.textSecondary }]}>
-                    XP et calories enregistrés
+                    {t('exercise.completedSub')}
                   </Text>
                 </View>
               </View>

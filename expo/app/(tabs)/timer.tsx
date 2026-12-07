@@ -7,7 +7,8 @@ import {
   Animated,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Play, Pause, RotateCcw, Timer as TimerIcon, Clock } from 'lucide-react-native';
+import { useRouter } from 'expo-router';
+import { ArrowLeft, Play, Pause, RotateCcw, Timer as TimerIcon, Clock } from 'lucide-react-native';
 
 import { useTheme } from '@/contexts/ThemeContext';
 import { useLanguage } from '@/contexts/LanguageContext';
@@ -16,6 +17,7 @@ import { logger } from '@/utils/logger';
 import { formatClock, minutesToFlush, remainingMs } from '@/lib/timer';
 import { useResponsive } from '@/hooks/useResponsive';
 import { clamp } from '@/lib/responsive';
+import { touchHitSlop } from '@/lib/a11y';
 
 type Mode = 'stopwatch' | 'timer';
 
@@ -40,6 +42,7 @@ export default function TimerScreen() {
   );
   const timerFontSize = Math.round(48 * clamp(circleSize / TIMER_CIRCLE_BASE_SIZE, 0.65, 1.25) * 2) / 2;
   const { t } = useLanguage();
+  const router = useRouter();
   const { addExerciseMinutes } = useActivity();
   const [mode, setMode] = useState<Mode>('stopwatch');
   const [isRunning, setIsRunning] = useState<boolean>(false);
@@ -177,6 +180,9 @@ export default function TimerScreen() {
         setBaseMs(0);
         loggedMsRef.current = 0;
       }}
+      accessibilityRole="button"
+      accessibilityState={{ selected: timerDuration === seconds, disabled: isRunning }}
+      hitSlop={touchHitSlop(40)}
     >
       <Text
         style={[
@@ -191,11 +197,30 @@ export default function TimerScreen() {
     </TouchableOpacity>
   );
 
+  const handleBack = () => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.navigate('/(tabs)');
+    }
+  };
+
   return (
     <Animated.View style={{ flex: 1, opacity: themeOpacity }}>
       <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]} edges={['top']}>
+      <View style={styles.backRow}>
+        <TouchableOpacity
+          style={[styles.backButton, { backgroundColor: theme.colors.surface }]}
+          onPress={handleBack}
+          activeOpacity={0.7}
+          accessibilityRole="button"
+          accessibilityLabel={t('common.back')}
+        >
+          <ArrowLeft color={theme.colors.text} size={22} />
+        </TouchableOpacity>
+      </View>
       <View style={styles.header}>
-        <Text style={[styles.title, { color: theme.colors.text }]}>{t('timer.title')}</Text>
+        <Text style={[styles.title, { color: theme.colors.text }]} accessibilityRole="header">{t('timer.title')}</Text>
       </View>
 
       <View style={styles.modeSelector}>
@@ -207,6 +232,8 @@ export default function TimerScreen() {
             },
           ]}
           onPress={() => handleModeChange('stopwatch')}
+          accessibilityRole="button"
+          accessibilityState={{ selected: mode === 'stopwatch' }}
         >
           <Clock
             color={mode === 'stopwatch' ? '#FFFFFF' : theme.colors.text}
@@ -231,6 +258,8 @@ export default function TimerScreen() {
             },
           ]}
           onPress={() => handleModeChange('timer')}
+          accessibilityRole="button"
+          accessibilityState={{ selected: mode === 'timer' }}
         >
           <TimerIcon
             color={mode === 'timer' ? '#FFFFFF' : theme.colors.text}
@@ -291,12 +320,16 @@ export default function TimerScreen() {
         <TouchableOpacity
           style={[styles.controlButton, { backgroundColor: theme.colors.surface }]}
           onPress={handleReset}
+          accessibilityRole="button"
+          accessibilityLabel={t('a11y.resetTimer')}
         >
           <RotateCcw color={theme.colors.text} size={24} />
         </TouchableOpacity>
         <TouchableOpacity
           style={[styles.mainButton, { backgroundColor: theme.colors.primary }]}
           onPress={isRunning ? handlePause : handleStart}
+          accessibilityRole="button"
+          accessibilityLabel={isRunning ? t('a11y.pauseTimer') : t('a11y.startTimer')}
         >
           {isRunning ? (
             <Pause color="#FFFFFF" size={32} />
@@ -313,6 +346,17 @@ export default function TimerScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+  },
+  backRow: {
+    paddingHorizontal: 20,
+    paddingTop: 8,
+  },
+  backButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   header: {
     paddingHorizontal: 20,
