@@ -27,7 +27,10 @@ import { useDialog } from '@/components/DialogProvider';
 import { touchHitSlop } from '@/lib/a11y';
 import { Gender, FitnessLevel, FitnessGoal, ActivityLevel, Rank } from '@/types/fitness';
 import { logger } from '@/utils/logger';
-import { clampInt, sanitizeName, sanitizeText } from '@/utils/validation';
+import { clampInt, sanitizeText } from '@/utils/validation';
+import { AnimatedNumber } from '@/components/AnimatedNumber';
+import { BounceOnChange } from '@/components/BounceOnChange';
+import { RankUpCelebration } from '@/components/RankUpCelebration';
 
 const RANK_COLORS: Record<Rank, { bg: string; accent: string; glow: string }> = {
   bronze: { bg: '#CD7F32', accent: '#8B5A2B', glow: '#CD7F3240' },
@@ -45,10 +48,10 @@ const RANK_ICONS: Record<Rank, React.ComponentType<{ color: string; size: number
 
 export default function ProfileScreen() {
   const { theme, themeOpacity } = useTheme();
-  const { profile, updateProfile, xp, rankInfo, clearAllLocalData } = useProfile();
+  const { profile, updateProfile, xp, rankInfo } = useProfile();
   const { t } = useLanguage();
   const { showError } = useDialog();
-  const { signOut, profile: authProfile, user } = useAuth();
+  const { profile: authProfile, user } = useAuth();
   const router = useRouter();
   const [isEditing, setIsEditing] = useState(!profile);
   const [age, setAge] = useState(profile?.age?.toString() || '');
@@ -68,8 +71,8 @@ export default function ProfileScreen() {
     profile?.medicalRestrictions || ''
   );
 
-  const rankProgressAnim = useRef(new Animated.Value(0)).current;
-  const rankGlowAnim = useRef(new Animated.Value(0)).current;
+  const [rankProgressAnim] = useState(() => new Animated.Value(0));
+  const [rankGlowAnim] = useState(() => new Animated.Value(0));
 
   useEffect(() => {
     Animated.timing(rankProgressAnim, {
@@ -372,32 +375,35 @@ export default function ProfileScreen() {
           activeOpacity={0.8}
           disabled={isSavingPhoto}
         >
-          <View style={[styles.avatarContainer, { backgroundColor: theme.colors.primary }]}>
-            {isSavingPhoto ? (
-              <ActivityIndicator color="#FFFFFF" />
-            ) : avatarUrl ? (
-              <Image
-                source={{ uri: avatarUrl }}
-                accessibilityLabel={t('a11y.avatar')}
-                style={styles.avatarImage}
-                onError={() => {
-                  if (!avatarRetried.current) {
-                    avatarRetried.current = true;
-                    void loadAvatar();
-                  }
-                }}
-              />
-            ) : avatarInitial ? (
-              <Text style={styles.avatarInitial}>{avatarInitial}</Text>
-            ) : (
-              <UserIcon color="#FFFFFF" size={48} />
-            )}
-          </View>
+          <BounceOnChange trigger={avatarUrl ?? ''}>
+            <View style={[styles.avatarContainer, { backgroundColor: theme.colors.primary }]}>
+              {isSavingPhoto ? (
+                <ActivityIndicator color="#FFFFFF" />
+              ) : avatarUrl ? (
+                <Image
+                  source={{ uri: avatarUrl }}
+                  accessibilityLabel={t('a11y.avatar')}
+                  style={styles.avatarImage}
+                  onError={() => {
+                    if (!avatarRetried.current) {
+                      avatarRetried.current = true;
+                      void loadAvatar();
+                    }
+                  }}
+                />
+              ) : avatarInitial ? (
+                <Text style={styles.avatarInitial}>{avatarInitial}</Text>
+              ) : (
+                <UserIcon color="#FFFFFF" size={48} />
+              )}
+            </View>
+          </BounceOnChange>
           <View style={[styles.cameraIconContainer, { backgroundColor: theme.colors.primary }]}>
             <Camera color="#FFFFFF" size={18} />
           </View>
         </TouchableOpacity>
 
+        <RankUpCelebration rank={rankInfo.rank} />
         <OwnProfileSection />
 
         <View style={[styles.rankCard, { backgroundColor: theme.colors.surface }]}>
@@ -411,9 +417,11 @@ export default function ProfileScreen() {
             ]}
           />
           <View style={styles.rankHeader}>
-            <View style={[styles.rankBadge, { backgroundColor: rankColors.bg + '25' }]}>
-              <RankIcon color={rankColors.bg} size={28} />
-            </View>
+            <BounceOnChange trigger={rankInfo.rank}>
+              <View style={[styles.rankBadge, { backgroundColor: rankColors.bg + '25' }]}>
+                <RankIcon color={rankColors.bg} size={28} />
+              </View>
+            </BounceOnChange>
             <View style={styles.rankHeaderText}>
               <Text style={[styles.rankLabel, { color: theme.colors.textSecondary }]}>
                 {t('profile.rank')}
@@ -423,9 +431,11 @@ export default function ProfileScreen() {
               </Text>
             </View>
             <View style={[styles.xpBadge, { backgroundColor: theme.colors.primary + '15' }]}>
-              <Text style={[styles.xpBadgeText, { color: theme.colors.primary }]}>
-                {xp} XP
-              </Text>
+              <AnimatedNumber
+                value={xp}
+                format={(value) => `${value} XP`}
+                style={[styles.xpBadgeText, { color: theme.colors.primary }]}
+              />
             </View>
           </View>
 

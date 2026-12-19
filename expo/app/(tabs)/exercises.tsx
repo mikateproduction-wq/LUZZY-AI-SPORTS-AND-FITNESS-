@@ -12,11 +12,12 @@ import {
   FlatList,
   type GestureResponderEvent,
   type ListViewToken,
+  LayoutAnimation,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Search, Heart, Zap, Target, Wind, Trophy, Flame, Clock, Medal, X, Dumbbell, ChevronRight } from 'lucide-react-native';
+import { Search, Heart, Zap, Target, Wind, Trophy, Flame, Clock, Medal, X, ChevronRight } from 'lucide-react-native';
 
 import { EXERCISES } from '@/data/exercises';
 import { useQuery } from '@tanstack/react-query';
@@ -32,6 +33,7 @@ import { getGridItemWidth } from '@/lib/responsive';
 import { touchHitSlop } from '@/lib/a11y';
 import { EmptyState } from '@/components/EmptyState';
 import { AnimatedReveal } from '@/components/AnimatedReveal';
+import { useReduceMotion } from '@/hooks/useReduceMotion';
 import { PressScale } from '@/components/PressScale';
 import { SkeletonRow } from '@/components/SkeletonRow';
 
@@ -133,6 +135,19 @@ export default function ExercisesScreen() {
   const [selectedCategory, setSelectedCategory] = useState<ExerciseCategory | 'all'>('all');
   const [selectedLevel, setSelectedLevel] = useState<FitnessLevel | 'all'>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const reduceMotion = useReduceMotion();
+  const [focusAnim] = useState(() => new Animated.Value(0));
+  const searchWidth = focusAnim.interpolate({ inputRange: [0, 1], outputRange: ['92%', '100%'] });
+  const animateLayout = useCallback(() => {
+    if (!reduceMotion) LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+  }, [reduceMotion]);
+  const setSearchFocus = useCallback((focused: boolean) => {
+    if (reduceMotion) {
+      focusAnim.setValue(focused ? 1 : 0);
+      return;
+    }
+    Animated.timing(focusAnim, { toValue: focused ? 1 : 0, duration: 250, useNativeDriver: false }).start();
+  }, [focusAnim, reduceMotion]);
   const [selectedSport, setSelectedSport] = useState<string | null>(null);
   const [showSportPicker, setShowSportPicker] = useState<boolean>(false);
 
@@ -170,8 +185,8 @@ export default function ExercisesScreen() {
     });
   }, [language, searchQuery, selectedCategory, selectedLevel, sportExerciseIds, catalog]);
 
-  const listFade = useRef(new Animated.Value(0)).current;
-  const listSlide = useRef(new Animated.Value(12)).current;
+  const [listFade] = useState(() => new Animated.Value(0));
+  const [listSlide] = useState(() => new Animated.Value(12));
 
   useEffect(() => {
     listFade.setValue(0);
@@ -219,7 +234,7 @@ export default function ExercisesScreen() {
         </View>
 
         <View style={styles.searchContainer}>
-          <View style={[styles.searchBox, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}>
+          <Animated.View style={[styles.searchBox, { width: searchWidth, backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}>
             <Search color={theme.colors.textSecondary} size={19} />
             <TextInput
               style={[styles.searchInput, { color: theme.colors.text }]}
@@ -229,8 +244,10 @@ export default function ExercisesScreen() {
               value={searchQuery}
               onChangeText={setSearchQuery}
               returnKeyType="search"
+              onFocus={() => setSearchFocus(true)}
+              onBlur={() => setSearchFocus(false)}
             />
-          </View>
+          </Animated.View>
         </View>
 
         <View style={styles.sportSection}>
@@ -316,6 +333,7 @@ export default function ExercisesScreen() {
                         },
                       ]}
                       onPress={() => {
+                        animateLayout();
                         setSelectedSport(sport.id);
                         setShowSportPicker(false);
                       }}
@@ -399,7 +417,10 @@ export default function ExercisesScreen() {
                     borderColor: isSelected ? theme.colors.primary : theme.colors.border,
                   },
                 ]}
-                onPress={() => setSelectedLevel(level.id)}
+                onPress={() => {
+                  animateLayout();
+                  setSelectedLevel(level.id);
+                }}
                 accessibilityRole="button"
                 accessibilityState={{ selected: isSelected }}
                 hitSlop={touchHitSlop(34)}
@@ -432,7 +453,10 @@ export default function ExercisesScreen() {
                     borderColor: isSelected ? theme.colors.primary : theme.colors.border,
                   },
                 ]}
-                onPress={() => setSelectedCategory(category.id)}
+                onPress={() => {
+                  animateLayout();
+                  setSelectedCategory(category.id);
+                }}
                 accessibilityRole="button"
                 accessibilityState={{ selected: isSelected }}
                 hitSlop={touchHitSlop(34)}

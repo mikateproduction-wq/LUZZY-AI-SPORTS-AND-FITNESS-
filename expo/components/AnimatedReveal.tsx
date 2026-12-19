@@ -5,6 +5,7 @@ import { useReduceMotion } from '@/hooks/useReduceMotion';
 
 const REVEAL_DURATION_MS = 350;
 const REVEAL_OFFSET_PX = 12;
+const REVEAL_SIDE_OFFSET_PX = 16;
 
 export interface AnimatedRevealProps {
   /** Délai avant le début de l'animation, en millisecondes. */
@@ -16,16 +17,17 @@ export interface AnimatedRevealProps {
   play?: boolean;
   /** Vrai : le contenu s'affiche directement à sa position finale, sans animation. */
   instant?: boolean;
+  /** Direction d'arrivée : depuis le bas (par défaut), depuis la gauche ou depuis la droite. */
+  from?: 'up' | 'left' | 'right';
   children: ReactNode;
 }
 
 /**
- * Fait apparaître son contenu : opacité de 0 à 1 et translation verticale de 12 px vers 0,
- * en 350 ms. L'animation ne se joue qu'une seule fois : elle ne reprend jamais après
- * le premier affichage. Si la réduction des animations est active, le contenu s'affiche
- * immédiatement à sa position finale.
+ * Fait apparaître son contenu : opacité de 0 à 1 et translation de 12 px (16 px sur l'axe
+ * horizontal) vers la position finale, en 350 ms. L'animation ne se joue qu'une seule fois.
+ * Si la réduction des animations est active, le contenu s'affiche immédiatement.
  */
-export function AnimatedReveal({ delay = 0, play = true, instant = false, children }: AnimatedRevealProps) {
+export function AnimatedReveal({ delay = 0, play = true, instant = false, from = 'up', children }: AnimatedRevealProps) {
   const reduceMotion = useReduceMotion();
   const [progress] = useState(() => new Animated.Value(instant ? 1 : 0));
   const completed = useRef(false);
@@ -56,13 +58,18 @@ export function AnimatedReveal({ delay = 0, play = true, instant = false, childr
     };
   }, [delay, instant, play, progress, reduceMotion]);
 
-  const translateY = progress.interpolate({
+  const offset = from === 'up' ? REVEAL_OFFSET_PX : REVEAL_SIDE_OFFSET_PX;
+  const start = from === 'left' ? -offset : offset;
+  const translation = progress.interpolate({
     inputRange: [0, 1],
-    outputRange: [REVEAL_OFFSET_PX, 0],
+    outputRange: [from === 'up' ? offset : start, 0],
   });
 
+  const transform =
+    from === 'up' ? [{ translateY: translation }] : [{ translateX: translation }];
+
   return (
-    <Animated.View style={{ opacity: progress, transform: [{ translateY }] }}>
+    <Animated.View style={{ opacity: progress, transform }}>
       {children}
     </Animated.View>
   );

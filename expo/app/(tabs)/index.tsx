@@ -1,4 +1,6 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { AnimatedReveal } from '@/components/AnimatedReveal';
+import { SpinningLogo } from '@/components/SpinningLogo';
 import {
   View,
   Text,
@@ -6,6 +8,7 @@ import {
   ScrollView,
   TouchableOpacity,
   Animated,
+  RefreshControl,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { touchHitSlop } from '@/lib/a11y';
@@ -26,12 +29,21 @@ import { PressScale } from '@/components/PressScale';
 export default function HomeScreen() {
   const { theme, themeOpacity } = useTheme();
   const { t } = useLanguage();
-  const { profile, rankInfo } = useProfile();
-  const { profile: accountProfile } = useAuth();
+  const { rankInfo } = useProfile();
+  const { profile: accountProfile, refreshProfile } = useAuth();
+  const [refreshing, setRefreshing] = useState<boolean>(false);
+  const handleRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await refreshProfile();
+    } finally {
+      setRefreshing(false);
+    }
+  }, [refreshProfile]);
   const { today } = useActivity();
 
-  const fadeAnim = useRef(new Animated.Value(0)).current;
-  const slideAnim = useRef(new Animated.Value(20)).current;
+  const [fadeAnim] = useState(() => new Animated.Value(0));
+  const [slideAnim] = useState(() => new Animated.Value(20));
 
   useEffect(() => {
     Animated.parallel([
@@ -46,7 +58,18 @@ export default function HomeScreen() {
   return (
     <Animated.View style={{ flex: 1, opacity: themeOpacity }}>
       <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]} edges={['top']}>
-        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={styles.scrollContent}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => void handleRefresh()}
+              tintColor={theme.colors.primary}
+              colors={[theme.colors.primary]}
+            />
+          }
+        >
           <Animated.View style={{ opacity: fadeAnim, transform: [{ translateY: slideAnim }] }}>
             <View style={styles.header}>
               <View style={styles.headerLeft}>
@@ -66,6 +89,12 @@ export default function HomeScreen() {
                 </Text>
               </TouchableOpacity>
             </View>
+
+            {refreshing && (
+              <View style={styles.refreshRow}>
+                <SpinningLogo spinning size={26} />
+              </View>
+            )}
 
             <View style={[styles.statsRow, { backgroundColor: theme.colors.surface }]}>
               <View style={styles.statBlock}>
@@ -95,61 +124,69 @@ export default function HomeScreen() {
 
             <WeatherCard />
 
-            <StepsCard />
+            <AnimatedReveal delay={80}>
+              <StepsCard />
+            </AnimatedReveal>
 
             <Text style={[styles.sectionTitle, { color: theme.colors.text }]} accessibilityRole="header">{t('home.quickActions')}</Text>
 
+            <AnimatedReveal delay={160}>
             <PressScale
-              style={[styles.actionCard, { backgroundColor: theme.colors.surface }]}
-              onPress={() => router.push('/(tabs)/exercises')}
-              accessibilityRole="button"
-            >
-              <View style={[styles.actionIcon, { backgroundColor: theme.colors.primary + '15' }]}>
-                <Dumbbell size={22} color={theme.colors.primary} />
-              </View>
-              <View style={styles.actionContent}>
-                <Text style={[styles.actionTitle, { color: theme.colors.text }]}>{t('home.browseExercises')}</Text>
-                <Text style={[styles.actionSubtitle, { color: theme.colors.textSecondary }]}>
-                  {t('home.workoutSubtitle', { count: String(EXERCISES.length) })}
-                </Text>
-              </View>
-              <ChevronRight size={20} color={theme.colors.textSecondary} />
-            </PressScale>
+                style={[styles.actionCard, { backgroundColor: theme.colors.surface }]}
+                onPress={() => router.push('/(tabs)/exercises')}
+                accessibilityRole="button"
+              >
+                <View style={[styles.actionIcon, { backgroundColor: theme.colors.primary + '15' }]}>
+                  <Dumbbell size={22} color={theme.colors.primary} />
+                </View>
+                <View style={styles.actionContent}>
+                  <Text style={[styles.actionTitle, { color: theme.colors.text }]}>{t('home.browseExercises')}</Text>
+                  <Text style={[styles.actionSubtitle, { color: theme.colors.textSecondary }]}>
+                    {t('home.workoutSubtitle', { count: String(EXERCISES.length) })}
+                  </Text>
+                </View>
+                <ChevronRight size={20} color={theme.colors.textSecondary} />
+              </PressScale>
+            </AnimatedReveal>
 
+            <AnimatedReveal delay={240}>
             <PressScale
-              style={[styles.actionCard, { backgroundColor: theme.colors.surface }]}
-              onPress={() => router.push('/timer')}
-              accessibilityRole="button"
-              accessibilityLabel={t('home.startTimer')}
-            >
-              <View style={[styles.actionIcon, { backgroundColor: '#3B82F615' }]}>
-                <Timer size={22} color="#3B82F6" />
-              </View>
-              <View style={styles.actionContent}>
-                <Text style={[styles.actionTitle, { color: theme.colors.text }]}>{t('home.startTimer')}</Text>
-                <Text style={[styles.actionSubtitle, { color: theme.colors.textSecondary }]}>
-                  {t('home.timerSubtitle')}
-                </Text>
-              </View>
-              <ChevronRight size={20} color={theme.colors.textSecondary} />
-            </PressScale>
+                style={[styles.actionCard, { backgroundColor: theme.colors.surface }]}
+                onPress={() => router.push('/timer')}
+                accessibilityRole="button"
+                accessibilityLabel={t('home.startTimer')}
+              >
+                <View style={[styles.actionIcon, { backgroundColor: '#3B82F615' }]}>
+                  <Timer size={22} color="#3B82F6" />
+                </View>
+                <View style={styles.actionContent}>
+                  <Text style={[styles.actionTitle, { color: theme.colors.text }]}>{t('home.startTimer')}</Text>
+                  <Text style={[styles.actionSubtitle, { color: theme.colors.textSecondary }]}>
+                    {t('home.timerSubtitle')}
+                  </Text>
+                </View>
+                <ChevronRight size={20} color={theme.colors.textSecondary} />
+              </PressScale>
+            </AnimatedReveal>
 
+            <AnimatedReveal delay={320}>
             <PressScale
-              style={[styles.actionCard, { backgroundColor: theme.colors.surface }]}
-              onPress={() => router.push('/(tabs)/profile')}
-              accessibilityRole="button"
-            >
-              <View style={[styles.actionIcon, { backgroundColor: '#F59E0B15' }]}>
-                <User size={22} color="#F59E0B" />
-              </View>
-              <View style={styles.actionContent}>
-                <Text style={[styles.actionTitle, { color: theme.colors.text }]}>{t('home.myProfile')}</Text>
-                <Text style={[styles.actionSubtitle, { color: theme.colors.textSecondary }]}>
-                  {t('home.profileSubtitle')}
-                </Text>
-              </View>
-              <ChevronRight size={20} color={theme.colors.textSecondary} />
-            </PressScale>
+                style={[styles.actionCard, { backgroundColor: theme.colors.surface }]}
+                onPress={() => router.push('/(tabs)/profile')}
+                accessibilityRole="button"
+              >
+                <View style={[styles.actionIcon, { backgroundColor: '#F59E0B15' }]}>
+                  <User size={22} color="#F59E0B" />
+                </View>
+                <View style={styles.actionContent}>
+                  <Text style={[styles.actionTitle, { color: theme.colors.text }]}>{t('home.myProfile')}</Text>
+                  <Text style={[styles.actionSubtitle, { color: theme.colors.textSecondary }]}>
+                    {t('home.profileSubtitle')}
+                  </Text>
+                </View>
+                <ChevronRight size={20} color={theme.colors.textSecondary} />
+              </PressScale>
+            </AnimatedReveal>
 
             <View style={styles.bottomSpacer} />
           </Animated.View>
@@ -273,6 +310,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     gap: 12,
   },
+  refreshRow: { alignItems: 'center', marginBottom: 8 },
   introLogo: {
     width: 44,
     height: 44,

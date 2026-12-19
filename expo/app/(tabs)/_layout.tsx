@@ -32,6 +32,7 @@ export default function TabLayout() {
           borderTopColor: theme.colors.border,
         },
         headerShown: false,
+        animation: 'fade',
       }}
     >
       <Tabs.Screen

@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
   Image,
   Animated,
+  Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, router } from 'expo-router';
@@ -29,8 +30,16 @@ import { useLanguage } from '@/contexts/LanguageContext';
 import { getExerciseTranslation } from '@/data/exerciseTranslations';
 import { touchHitSlop } from '@/lib/a11y';
 import Exercise3DAnimation from '@/components/Exercise3DAnimation';
+import { AnimatedReveal } from '@/components/AnimatedReveal';
+import { Confetti } from '@/components/Confetti';
+import { useReduceMotion } from '@/hooks/useReduceMotion';
+import { isoWeekId, MOTION } from '@/lib/motion';
+import * as Haptics from 'expo-haptics';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { logger } from '@/utils/logger';
 import { useResponsive } from '@/hooks/useResponsive';
+
+const LAST_SESSION_WEEK_KEY = '@fitness_last_session_week';
 
 const HERO_ASPECT_RATIO = 0.65;
 const HERO_MAX_HEIGHT = 480;
@@ -59,8 +68,8 @@ export default function ExerciseDetailScreen() {
   const [timerState, setTimerState] = useState<TimerState>('idle');
   const [secondsLeft, setSecondsLeft] = useState(totalSeconds);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const progressAnim = useRef(new Animated.Value(1)).current;
-  const pulseAnim = useRef(new Animated.Value(1)).current;
+  const [progressAnim] = useState(() => new Animated.Value(1));
+  const [pulseAnim] = useState(() => new Animated.Value(1));
 
   useEffect(() => {
     if (exercise) setSecondsLeft(exercise.duration * 60);
@@ -96,10 +105,6 @@ export default function ExerciseDetailScreen() {
   }, [secondsLeft, totalSeconds, progressAnim]);
 
   useEffect(() => {
-    if (timerState === 'done') { handleComplete(); }
-  }, [timerState]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => {
     if (timerState === 'running') {
       Animated.loop(
         Animated.sequence([
@@ -113,6 +118,22 @@ export default function ExerciseDetailScreen() {
     }
   }, [timerState, pulseAnim]);
 
+  const reduceMotion = useReduceMotion();
+  const [flashOpacity] = useState(() => new Animated.Value(0));
+  const [confettiTick, setConfettiTick] = useState<number>(0);
+
+  const markFirstSessionOfWeek = async () => {
+    try {
+      const week = isoWeekId(new Date());
+      const last = await AsyncStorage.getItem(LAST_SESSION_WEEK_KEY);
+      if (last === week) return;
+      await AsyncStorage.setItem(LAST_SESSION_WEEK_KEY, week);
+      setConfettiTick((value) => value + 1);
+    } catch (error) {
+      logger.error('[ExerciseDetail] semaine de séance non enregistrée', error);
+    }
+  };
+
   const handleComplete = () => {
     if (!exercise) return;
     logger.log('[ExerciseDetail] complete');
@@ -121,7 +142,19 @@ export default function ExerciseDetailScreen() {
     addXp(xpGained);
     logger.log('[ExerciseDetail] XP gained', { xpGained });
     setHasStarted(true);
+    if (Platform.OS !== 'web') {
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    }
+    if (!reduceMotion) {
+      flashOpacity.setValue(0.35);
+      Animated.timing(flashOpacity, { toValue: 0, duration: MOTION.slow + 50, useNativeDriver: true }).start();
+    }
+    void markFirstSessionOfWeek();
   };
+
+  useEffect(() => {
+    if (timerState === 'done') { handleComplete(); }
+  }, [timerState]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const startTimer = () => {
     setTimerState('running');
@@ -195,6 +228,7 @@ export default function ExerciseDetailScreen() {
           contentContainerStyle={styles.content}
           showsVerticalScrollIndicator={false}
         >
+          <AnimatedReveal>
           <View style={[styles.imageContainer, { width: frameWidth, height: heroHeight }]}>
             <Image
               source={{ uri: exercise.imageUrl }}
@@ -209,6 +243,7 @@ export default function ExerciseDetailScreen() {
               </View>
             </View>
           </View>
+          </AnimatedReveal>
 
           <View style={styles.infoSection}>
             <View style={styles.titleRow}>
@@ -317,14 +352,18 @@ export default function ExerciseDetailScreen() {
                     onPress={timerState === 'done' ? resetTimer : startTimer}
                     accessibilityRole="button"
                   >
-                    {timerState === 'done' ? (
-                      <RotateCcw color="#FFF" size={20} />
-                    ) : (
-                      <Play color="#FFF" size={20} fill="#FFF" />
-                    )}
-                    <Text style={styles.timerBtnText}>
-                      {timerState === 'done' ? t('exercise.restart') : t('exercise.start')}
-                    </Text>
+                    <AnimatedReveal key={`icon-${timerState}`} from="left">
+                      {timerState === 'done' ? (
+                        <RotateCcw color="#FFF" size={20} />
+                      ) : (
+                        <Play color="#FFF" size={20} fill="#FFF" />
+                      )}
+                    </AnimatedReveal>
+                    <AnimatedReveal key={timerState} from="left">
+                      <Text style={styles.timerBtnText}>
+                        {timerState === 'done' ? t('exercise.restart') : t('exercise.start')}
+                      </Text>
+                    </AnimatedReveal>
                   </TouchableOpacity>
                 ) : (
                   <>
@@ -426,6 +465,8 @@ export default function ExerciseDetailScreen() {
             )}
           </View>
         </ScrollView>
+        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: '#FFFFFF', opacity: flashOpacity }]} />
+        <Confetti trigger={confettiTick} />
       </SafeAreaView>
     </Animated.View>
   );

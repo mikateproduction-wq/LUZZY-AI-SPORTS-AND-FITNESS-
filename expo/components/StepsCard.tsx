@@ -7,6 +7,8 @@ import { useTheme } from '@/contexts/ThemeContext';
 import { useReduceMotion } from '@/hooks/useReduceMotion';
 import { useTodaySteps } from '@/hooks/useTodaySteps';
 import { DAILY_STEP_GOAL } from '@/lib/stepTally';
+import { BounceOnChange } from '@/components/BounceOnChange';
+import { ProgressRing } from '@/components/ProgressRing';
 
 const STEP_COLOR = '#4ECDC4';
 const COUNT_DURATION_MS = 600;
@@ -79,39 +81,39 @@ export function StepsCard() {
       );
     }
     return (
-      <>
-        <View style={styles.valueRow}>
-          <Text style={[styles.value, { color: theme.colors.text }]}>
-            {(displayedSteps ?? steps).toLocaleString()}
-          </Text>
-          <Text style={[styles.unit, { color: theme.colors.textSecondary }]}>
-            {t('activity.steps').toLowerCase()}
+      <View style={styles.summaryRow}>
+        <View style={styles.summaryText}>
+          <View style={styles.valueRow}>
+            <Text style={[styles.value, { color: theme.colors.text }]}>
+              {(displayedSteps ?? steps).toLocaleString()}
+            </Text>
+            <Text style={[styles.unit, { color: theme.colors.textSecondary }]}>
+              {t('activity.steps').toLowerCase()}
+            </Text>
+          </View>
+          <Text style={[styles.goal, { color: theme.colors.textSecondary }]}>
+            {t('home.dailyGoal', { goal: DAILY_STEP_GOAL.toLocaleString() })}
           </Text>
         </View>
-        <View style={[styles.track, { backgroundColor: theme.colors.border }]}>
-          <View
-            style={[
-              styles.fill,
-              {
-                width: `${Math.round(progress * 100)}%`,
-                backgroundColor: goalReached ? theme.colors.success : STEP_COLOR,
-              },
-            ]}
-          />
-        </View>
-        <Text style={[styles.goal, { color: theme.colors.textSecondary }]}>
-          {t('home.dailyGoal', { goal: DAILY_STEP_GOAL.toLocaleString() })}
-        </Text>
-      </>
+        <ProgressRing
+          progress={progress}
+          size={68}
+          strokeWidth={7}
+          color={goalReached ? theme.colors.success : STEP_COLOR}
+          trackColor={theme.colors.border}
+        />
+      </View>
     );
   };
 
   return (
     <View style={[styles.card, { backgroundColor: theme.colors.surface }]} accessibilityRole="summary">
       <View style={styles.header}>
-        <View style={[styles.iconWrap, { backgroundColor: STEP_COLOR + '20' }]}>
-          <Footprints color={STEP_COLOR} size={20} />
-        </View>
+        <BounceOnChange trigger={goalReached}>
+          <View style={[styles.iconWrap, { backgroundColor: STEP_COLOR + '20' }]}>
+            <Footprints color={STEP_COLOR} size={20} />
+          </View>
+        </BounceOnChange>
         <Text style={[styles.title, { color: theme.colors.text }]}>{t('home.pedometer')}</Text>
       </View>
       {renderBody()}
@@ -162,14 +164,15 @@ const styles = StyleSheet.create({
   unit: {
     fontSize: 14,
   },
-  track: {
-    height: 8,
-    borderRadius: 4,
-    overflow: 'hidden',
+  summaryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
   },
-  fill: {
-    height: '100%',
-    borderRadius: 4,
+  summaryText: {
+    flex: 1,
+    gap: 4,
   },
   goal: {
     fontSize: 12,

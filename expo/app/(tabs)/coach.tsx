@@ -8,7 +8,6 @@ import {
   FlatList,
   KeyboardAvoidingView,
   Platform,
-  ActivityIndicator,
   Animated,
   Image,
 } from "react-native";
@@ -17,12 +16,14 @@ import { Send, Sparkles, ShieldAlert, Camera, ImageIcon, X } from "lucide-react-
 import * as ImagePicker from "expo-image-picker";
 import * as FileSystem from "expo-file-system/legacy";
 
-import { useProfile } from "@/contexts/ProfileContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useDialog } from "@/components/DialogProvider";
 import { PressScale } from "@/components/PressScale";
+import { AnimatedReveal } from "@/components/AnimatedReveal";
+import { SkeletonBubble } from "@/components/SkeletonBubble";
+import { TypingDots } from "@/components/TypingDots";
 import { touchHitSlop } from "@/lib/a11y";
 import { logger } from "@/utils/logger";
 
@@ -102,7 +103,6 @@ async function getSafeImageBase64(asset: ImagePicker.ImagePickerAsset): Promise<
 
 export default function CoachScreen() {
   const { theme, themeOpacity } = useTheme();
-  const { profile } = useProfile();
   const { profile: accountProfile } = useAuth();
   const firstName = accountProfile?.first_name ?? "";
   const { t, language, languageLabel } = useLanguage();
@@ -377,16 +377,19 @@ export default function CoachScreen() {
   }, [showError, t]);
 
   const renderItem = useCallback(
-    ({ item }: { item: ChatItem }) => {
+    ({ item, index }: { item: ChatItem; index: number }) => {
       if (item.type === "meta") {
         if (item.kind === "typing") {
           return (
             <View style={styles.metaRow} testID="coach.typing">
-              <View style={[styles.typingPill, { backgroundColor: theme.colors.surface }]}>
-                <ActivityIndicator size="small" color={theme.colors.primary} />
-                <Text style={[styles.metaText, { color: theme.colors.textSecondary }]}>
-                  {item.text}
-                </Text>
+              <View style={styles.typingStack}>
+                <SkeletonBubble />
+                <View style={[styles.typingPill, { backgroundColor: theme.colors.surface }]}>
+                  <TypingDots color={theme.colors.primary} />
+                  <Text style={[styles.metaText, { color: theme.colors.textSecondary }]}>
+                    {item.text}
+                  </Text>
+                </View>
               </View>
             </View>
           );
@@ -406,41 +409,43 @@ export default function CoachScreen() {
 
       const isUser = item.role === "user";
       return (
-        <View
-          style={[styles.bubbleRow, isUser ? styles.bubbleRowUser : styles.bubbleRowAssistant]}
-          testID={isUser ? "coach.msg.user" : "coach.msg.assistant"}
-        >
+        <AnimatedReveal instant={index !== chatItems.length - 1} from={isUser ? "right" : "left"}>
           <View
-            style={[
-              styles.bubble,
-              {
-                backgroundColor: isUser ? theme.colors.primary : theme.colors.surface,
-                borderColor: theme.colors.border,
-              },
-              isUser ? styles.bubbleUser : styles.bubbleAssistant,
-            ]}
+            style={[styles.bubbleRow, isUser ? styles.bubbleRowUser : styles.bubbleRowAssistant]}
+            testID={isUser ? "coach.msg.user" : "coach.msg.assistant"}
           >
-            {item.imageUri && (
-              <Image
-                source={{ uri: item.imageUri }}
-                accessibilityLabel={t("a11y.photoSent")}
-                style={styles.bubbleImage}
-                resizeMode="cover"
-              />
-            )}
-            <Text
+            <View
               style={[
-                styles.bubbleText,
-                { color: isUser ? "#FFFFFF" : theme.colors.text },
+                styles.bubble,
+                {
+                  backgroundColor: isUser ? theme.colors.primary : theme.colors.surface,
+                  borderColor: theme.colors.border,
+                },
+                isUser ? styles.bubbleUser : styles.bubbleAssistant,
               ]}
             >
-              {item.text}
-            </Text>
+              {item.imageUri && (
+                <Image
+                  source={{ uri: item.imageUri }}
+                  accessibilityLabel={t("a11y.photoSent")}
+                  style={styles.bubbleImage}
+                  resizeMode="cover"
+                />
+              )}
+              <Text
+                style={[
+                  styles.bubbleText,
+                  { color: isUser ? "#FFFFFF" : theme.colors.text },
+                ]}
+              >
+                {item.text}
+              </Text>
+            </View>
           </View>
-        </View>
+        </AnimatedReveal>
       );
     },
-    [theme.colors]
+    [theme.colors, chatItems, t]
   );
 
   const keyExtractor = useCallback((item: ChatItem) => item.id, []);
@@ -678,6 +683,10 @@ const styles = StyleSheet.create({
   metaText: {
     fontSize: 13,
     lineHeight: 18,
+  },
+  typingStack: {
+    gap: 8,
+    alignItems: 'flex-start',
   },
   typingPill: {
     flexDirection: "row",

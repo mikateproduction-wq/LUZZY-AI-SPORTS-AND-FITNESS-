@@ -4,6 +4,7 @@ import Svg, { Circle, Line, Path, Rect } from 'react-native-svg';
 import { useTheme } from '@/contexts/ThemeContext';
 import { getExercisePose, type ExercisePoseDef, type JointKey, type PropDef, type Pt } from '@/data/exercisePoses';
 import { useLanguage } from '@/contexts/LanguageContext';
+import { AnimatedReveal } from '@/components/AnimatedReveal';
 
 interface ExerciseDiagramProps {
   exerciseId: string;
@@ -103,6 +104,7 @@ export default function ExerciseDiagram({ exerciseId, size = 200 }: ExerciseDiag
 
   return (
     <View style={[styles.wrap, { width: size, height: size }]} accessibilityLabel={t('a11y.exerciseDiagram')}>
+      <AnimatedReveal key={exerciseId}>
       <Svg width={size} height={size} viewBox={`0 0 ${VIEW} ${VIEW}`}>
         {prop ? propShape(prop, fit, accent, Math.max(2, limbW * 0.6), surface) : null}
         <Line x1={gx1} y1={gy1} x2={gx2} y2={gy2} stroke={accent} strokeWidth={1.2} opacity={0.35} />
@@ -113,6 +115,7 @@ export default function ExerciseDiagram({ exerciseId, size = 200 }: ExerciseDiag
         {seg(pose.ar, [pose.ar[0] + FOOT_LEN, pose.ar[1]], 'footr', limbW * 0.9)}
         <Circle cx={hx} cy={hy} r={headR} stroke={body} strokeWidth={limbW * 0.8} fill={surface} />
       </Svg>
+      </AnimatedReveal>
     </View>
   );
 }

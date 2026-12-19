@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Edit } from 'lucide-react-native';
 
 import { useAuth } from '@/contexts/AuthContext';
+import { useSnackbar } from '@/components/SnackbarProvider';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useTheme } from '@/contexts/ThemeContext';
 import { UN_COUNTRIES, getCountry, type Country } from '@/data/countries';
@@ -20,6 +21,7 @@ export function OwnProfileSection() {
   const { user, profile, refreshProfile } = useAuth();
   const { t } = useLanguage();
   const { theme } = useTheme();
+  const { show: showSnackbar } = useSnackbar();
 
   const [editing, setEditing] = useState(false);
   const [firstName, setFirstName] = useState('');
@@ -119,6 +121,7 @@ export function OwnProfileSection() {
       await refreshProfile();
       setEditing(false);
       setSuccessMessage(t('ownProfile.saved'));
+      showSnackbar(t('ownProfile.saved'), 'success');
     } catch (err) {
       logger.error('[OwnProfile] unexpected failure', err);
       setFormError(t('form.saveError'));

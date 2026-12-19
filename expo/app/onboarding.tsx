@@ -26,6 +26,9 @@ import { validatePseudo, normalizePseudo, PSEUDO_MIN, PSEUDO_MAX } from '@/utils
 import { sanitizeName } from '@/utils/validation';
 import { touchHitSlop } from '@/lib/a11y';
 import { logger } from '@/utils/logger';
+import { AnimatedBar } from '@/components/AnimatedBar';
+import { AnimatedCheck } from '@/components/AnimatedCheck';
+import { ShakeView } from '@/components/ShakeView';
 
 type PseudoState = 'idle' | 'checking' | 'available' | 'taken' | 'invalid' | 'error';
 
@@ -47,6 +50,7 @@ export default function OnboardingScreen() {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [countryQuery, setCountryQuery] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [pseudoShake, setPseudoShake] = useState(0);
   const [formError, setFormError] = useState<string | null>(null);
 
   // Vérification du pseudo : validation locale d'abord, puis disponibilité en base après une pause.
@@ -71,6 +75,7 @@ export default function OnboardingScreen() {
         return;
       }
       setPseudoState(available ? 'available' : 'taken');
+      if (!available) setPseudoShake((count) => count + 1);
     }, PSEUDO_DEBOUNCE_MS);
     return () => {
       cancelled = true;
@@ -104,6 +109,13 @@ export default function OnboardingScreen() {
     pseudoState === 'available' &&
     country !== null;
 
+  const completedFields = [
+    firstName.trim().length > 0,
+    lastName.trim().length > 0,
+    pseudoState === 'available',
+    country !== null,
+  ].filter(Boolean).length;
+
   const handleSubmit = async () => {
     if (!user || !canSubmit || !country) return;
     setFormError(null);
@@ -134,6 +146,7 @@ export default function OnboardingScreen() {
         }
         // 23505 : violation d'unicité, le pseudo vient d'être pris par un autre joueur.
         setPseudoState(error.code === '23505' ? 'taken' : 'error');
+        if (error.code === '23505') setPseudoShake((count) => count + 1);
         setFormError(error.code === '23505' ? t('form.pseudoTaken') : t('form.saveError'));
         return;
       }
@@ -158,6 +171,14 @@ export default function OnboardingScreen() {
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <Text style={[styles.title, { color: theme.colors.text }]} accessibilityRole="header">{t('onboarding.title')}</Text>
           <Text style={[styles.subtitle, { color: theme.colors.textSecondary }]}>{t('onboarding.subtitle')}</Text>
+          <View style={styles.progressWrap} importantForAccessibility="no-hide-descendants">
+            <AnimatedBar
+              progress={completedFields / 4}
+              color={theme.colors.primary}
+              trackColor={theme.colors.border}
+              height={4}
+            />
+          </View>
 
           <Text style={[styles.label, { color: theme.colors.textSecondary }]}>{t('form.firstName')}</Text>
           <TextInput
@@ -186,20 +207,25 @@ export default function OnboardingScreen() {
           />
 
           <Text style={[styles.label, { color: theme.colors.textSecondary }]}>{t('form.pseudo')}</Text>
-          <TextInput
-            value={pseudo}
-            onChangeText={(v) => setPseudo(v.slice(0, PSEUDO_MAX))}
-            autoCapitalize="none"
-            autoCorrect={false}
-            maxLength={PSEUDO_MAX}
-            accessibilityLabel={t('form.pseudo')}
-            accessibilityHint={t('a11y.requiredField')}
-            style={inputStyle}
-            placeholderTextColor={theme.colors.textSecondary}
-          />
-          <Text style={[styles.hint, { color: pseudoColor }]} accessibilityLiveRegion="polite">
-            {pseudoState === 'idle' ? t('form.pseudoHint', { min: String(PSEUDO_MIN), max: String(PSEUDO_MAX) }) : pseudoMessage[pseudoState]}
-          </Text>
+          <ShakeView trigger={pseudoShake}>
+            <TextInput
+              value={pseudo}
+              onChangeText={(v) => setPseudo(v.slice(0, PSEUDO_MAX))}
+              autoCapitalize="none"
+              autoCorrect={false}
+              maxLength={PSEUDO_MAX}
+              accessibilityLabel={t('form.pseudo')}
+              accessibilityHint={t('a11y.requiredField')}
+              style={inputStyle}
+              placeholderTextColor={theme.colors.textSecondary}
+            />
+          </ShakeView>
+          <View style={styles.hintRow}>
+            <AnimatedCheck visible={pseudoState === 'available'} color={theme.colors.success} size={14} />
+            <Text style={[styles.hint, { color: pseudoColor }]} accessibilityLiveRegion="polite">
+              {pseudoState === 'idle' ? t('form.pseudoHint', { min: String(PSEUDO_MIN), max: String(PSEUDO_MAX) }) : pseudoMessage[pseudoState]}
+            </Text>
+          </View>
 
           <Text style={[styles.label, { color: theme.colors.textSecondary }]}>{t('form.country')}</Text>
           <Pressable
@@ -295,7 +321,9 @@ const styles = StyleSheet.create({
     fontSize: 16,
   },
   countryButton: { justifyContent: 'center' },
-  hint: { fontSize: 12, marginTop: 6, minHeight: 16 },
+  hintRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6, minHeight: 16 },
+  hint: { fontSize: 12, flexShrink: 1 },
+  progressWrap: { marginBottom: 4 },
   error: { fontSize: 14, marginTop: 16 },
   submit: { marginTop: 28, borderRadius: 14, paddingVertical: 16, alignItems: 'center' },
   submitText: { color: '#FFFFFF', fontSize: 16, fontWeight: '700' },

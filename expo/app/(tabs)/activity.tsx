@@ -1,5 +1,6 @@
-import React, { useMemo, useState, useEffect, useRef } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import { LineChart, BarChart, PieChart as RNPieChart } from 'react-native-chart-kit';
+import { AnimatedReveal } from '@/components/AnimatedReveal';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Animated, Platform, TextInput, ActivityIndicator, Share } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Activity, Flame, BarChart3, TrendingUp, PieChart, Footprints, ArrowRightLeft, Share2 } from 'lucide-react-native';
@@ -56,7 +57,7 @@ export default function ActivityScreen() {
   const [convertedKm, setConvertedKm] = useState<number | null>(null);
   const [convertedMeters, setConvertedMeters] = useState<number | null>(null);
 
-  const stepProgressAnim = useRef(new Animated.Value(0)).current;
+  const [stepProgressAnim] = useState(() => new Animated.Value(0));
 
   const layout = useResponsive();
   const chartWidth = Math.min(layout.width, layout.contentMaxWidth ?? layout.width) - CHART_SIDE_MARGIN;
@@ -448,7 +449,7 @@ export default function ActivityScreen() {
       >
         <View style={[styles.chartContainer, { backgroundColor: theme.colors.surface }]}>
           {Platform.OS !== 'web' ? (
-            <>
+            <AnimatedReveal key={chartType} from="right">
               {chartType === 'bar' && (
                 <BarChart
                   data={chartData}
@@ -486,7 +487,7 @@ export default function ActivityScreen() {
                   style={styles.chart}
                 />
               )}
-            </>
+            </AnimatedReveal>
           ) : (
             <View style={styles.webChartFallback}>
               <Text style={[styles.webChartText, { color: theme.colors.textSecondary }]}>

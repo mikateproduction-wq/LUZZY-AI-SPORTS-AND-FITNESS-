@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Haptics from 'expo-haptics';
+import { AnimatedReveal } from '@/components/AnimatedReveal';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import {
@@ -113,12 +114,14 @@ export default function AuthScreen() {
         bounces={false}
       >
         <View style={[styles.hero, columnStyle]}>
-          <Text
-            style={[styles.appName, { fontSize: scaleFont(32, layout) }]}
-            accessibilityRole="header"
-          >
-            LUZZY AI
-          </Text>
+          <AnimatedReveal>
+            <Text
+              style={[styles.appName, { fontSize: scaleFont(32, layout) }]}
+              accessibilityRole="header"
+            >
+              LUZZY AI
+            </Text>
+          </AnimatedReveal>
           <Text style={[styles.appTagline, { fontSize: scaleFont(15, layout) }]}>
             {tr('auth.tagline')}
           </Text>

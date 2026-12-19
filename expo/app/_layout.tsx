@@ -14,6 +14,7 @@ import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import IntroVideoOverlay from "@/components/IntroVideoOverlay";
 import { ResponsiveFrame } from "@/components/ResponsiveFrame";
 import { DialogProvider } from "@/components/DialogProvider";
+import { SnackbarProvider } from "@/components/SnackbarProvider";
 import LoadingOverlay from "@/components/LoadingOverlay";
 import { logger } from "@/utils/logger";
 
@@ -53,6 +54,7 @@ function RootLayoutNav() {
   return (
     <ResponsiveFrame>
       <DialogProvider>
+        <SnackbarProvider>
         <Stack screenOptions={{ headerBackTitle: t("common.back") }}>
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="auth" options={{ headerShown: false, presentation: "fullScreenModal" }} />
@@ -62,6 +64,7 @@ function RootLayoutNav() {
           <Stack.Screen name="exercise/[id]" options={{ headerShown: false }} />
           <Stack.Screen name="+not-found" />
         </Stack>
+        </SnackbarProvider>
       </DialogProvider>
     </ResponsiveFrame>
   );
@@ -72,10 +75,10 @@ export default function RootLayout() {
   const [showLoading, setShowLoading] = useState(false);
   const [showApp, setShowApp] = useState(false);
 
-  const introOpacity = useRef(new Animated.Value(1)).current;
-  const loadingOpacity = useRef(new Animated.Value(0)).current;
-  const flashOpacity = useRef(new Animated.Value(0)).current;
-  const appOpacity = useRef(new Animated.Value(0)).current;
+  const [introOpacity] = useState(() => new Animated.Value(1));
+  const [loadingOpacity] = useState(() => new Animated.Value(0));
+  const [flashOpacity] = useState(() => new Animated.Value(0));
+  const [appOpacity] = useState(() => new Animated.Value(0));
 
   useEffect(() => {
     SplashScreen.hideAsync();
