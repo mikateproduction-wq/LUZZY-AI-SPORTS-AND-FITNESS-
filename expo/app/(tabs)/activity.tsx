@@ -1,7 +1,7 @@
-import React, { useMemo, useState, useEffect } from 'react';
+import React, { useCallback, useMemo, useState, useEffect } from 'react';
 import { LineChart, BarChart, PieChart as RNPieChart } from 'react-native-chart-kit';
 import { AnimatedReveal } from '@/components/AnimatedReveal';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Animated, Platform, TextInput, ActivityIndicator, Share } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Animated, Easing, Platform, TextInput, ActivityIndicator, RefreshControl, Share } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Activity, Flame, BarChart3, TrendingUp, PieChart, Footprints, ArrowRightLeft, Share2 } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
@@ -17,6 +17,9 @@ import { DAILY_STEP_GOAL } from '@/lib/stepTally';
 import { touchHitSlop } from '@/lib/a11y';
 import { PressScale } from '@/components/PressScale';
 import { EmptyState } from '@/components/EmptyState';
+import { AnimatedNumber } from '@/components/AnimatedNumber';
+import { SkeletonBlock } from '@/components/SkeletonBlock';
+import { useReduceMotion } from '@/hooks/useReduceMotion';
 
 type Range = 'today' | 'week' | 'month';
 
@@ -44,14 +47,24 @@ function sumStats(items: ActivityDayStats[]) {
 
 const CHART_SIDE_MARGIN = 60;
 
+const CHART_TYPES = ['bar', 'line', 'pie'] as const;
+type ChartType = (typeof CHART_TYPES)[number];
+const CHART_BUTTON_SIZE = 48;
+const CHART_BUTTON_GAP = 10;
+const CHART_STEP = CHART_BUTTON_SIZE + CHART_BUTTON_GAP;
+const CHART_SWITCH_MS = 220;
+
 export default function ActivityScreen() {
   const { theme, themeOpacity } = useTheme();
   const { t } = useLanguage();
-  const { today, week, month, isLoading, resetToday } = useActivity();
+  const { today, week, month, isLoading, resetToday, refresh } = useActivity();
   const router = useRouter();
 
   const [range, setRange] = useState<Range>('today');
-  const [chartType, setChartType] = useState<'bar' | 'line' | 'pie'>('bar');
+  const [chartType, setChartType] = useState<ChartType>('bar');
+  const reduceMotion = useReduceMotion();
+  const [chartIndex] = useState(() => new Animated.Value(0));
+  const [refreshing, setRefreshing] = useState<boolean>(false);
 
   const [converterInput, setConverterInput] = useState<string>('');
   const [convertedKm, setConvertedKm] = useState<number | null>(null);
@@ -72,6 +85,43 @@ export default function ActivityScreen() {
       useNativeDriver: false,
     }).start();
   }, [stepProgress, stepProgressAnim]);
+
+  useEffect(() => {
+    const target = CHART_TYPES.indexOf(chartType);
+    if (reduceMotion) {
+      chartIndex.setValue(target);
+      return;
+    }
+    Animated.timing(chartIndex, {
+      toValue: target,
+      duration: CHART_SWITCH_MS,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start();
+  }, [chartIndex, chartType, reduceMotion]);
+
+  const pillTranslate = chartIndex.interpolate({
+    inputRange: [0, 1, 2],
+    outputRange: [0, CHART_STEP, CHART_STEP * 2],
+  });
+
+  const chartOptions = useMemo(
+    () => [
+      { id: 'bar' as const, Icon: BarChart3, label: t('a11y.chartBar') },
+      { id: 'line' as const, Icon: TrendingUp, label: t('a11y.chartLine') },
+      { id: 'pie' as const, Icon: PieChart, label: t('a11y.chartPie') },
+    ],
+    [t]
+  );
+
+  const handleRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await refresh();
+    } finally {
+      setRefreshing(false);
+    }
+  }, [refresh]);
 
   const handleConvert = () => {
     const steps = parseInt(converterInput, 10);
@@ -216,7 +266,7 @@ export default function ActivityScreen() {
     testID,
   }: {
     title: string;
-    value: string;
+    value: number | string;
     subtitle: string;
     icon: React.ComponentType<{ color: string; size: number }>;
     accent: string;
@@ -229,7 +279,11 @@ export default function ActivityScreen() {
         </View>
         <Text style={[styles.statTitle, { color: theme.colors.textSecondary }]}>{title}</Text>
       </View>
-      <Text style={[styles.statValue, { color: theme.colors.text }]}>{value}</Text>
+      {typeof value === 'number' ? (
+        <AnimatedNumber value={value} style={[styles.statValue, { color: theme.colors.text }]} />
+      ) : (
+        <Text style={[styles.statValue, { color: theme.colors.text }]}>{value}</Text>
+      )}
       <Text style={[styles.statSubtitle, { color: theme.colors.textSecondary }]}>{subtitle}</Text>
     </View>
   );
@@ -398,54 +452,54 @@ export default function ActivityScreen() {
       </View>
 
       <View style={styles.chartTypeSelector}>
-        <TouchableOpacity
-          style={[
-            styles.chartTypeButton,
-            {
-              backgroundColor: chartType === 'bar' ? theme.colors.primary : theme.colors.surface,
-            },
-          ]}
-          onPress={() => setChartType('bar')}
-          accessibilityRole="button"
-          accessibilityLabel={t('a11y.chartBar')}
-          accessibilityState={{ selected: chartType === 'bar' }}
-        >
-          <BarChart3 color={chartType === 'bar' ? '#FFFFFF' : theme.colors.text} size={18} />
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[
-            styles.chartTypeButton,
-            {
-              backgroundColor: chartType === 'line' ? theme.colors.primary : theme.colors.surface,
-            },
-          ]}
-          onPress={() => setChartType('line')}
-          accessibilityRole="button"
-          accessibilityLabel={t('a11y.chartLine')}
-          accessibilityState={{ selected: chartType === 'line' }}
-        >
-          <TrendingUp color={chartType === 'line' ? '#FFFFFF' : theme.colors.text} size={18} />
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[
-            styles.chartTypeButton,
-            {
-              backgroundColor: chartType === 'pie' ? theme.colors.primary : theme.colors.surface,
-            },
-          ]}
-          onPress={() => setChartType('pie')}
-          accessibilityRole="button"
-          accessibilityLabel={t('a11y.chartPie')}
-          accessibilityState={{ selected: chartType === 'pie' }}
-        >
-          <PieChart color={chartType === 'pie' ? '#FFFFFF' : theme.colors.text} size={18} />
-        </TouchableOpacity>
+        <View style={styles.chartTypeBox}>
+          {CHART_TYPES.map((type, index) => (
+            <View
+              key={type}
+              style={[
+                styles.chartTypeSurface,
+                { backgroundColor: theme.colors.surface, left: index * CHART_STEP },
+              ]}
+            />
+          ))}
+          <Animated.View
+            style={[
+              styles.chartTypePill,
+              { backgroundColor: theme.colors.primary, transform: [{ translateX: pillTranslate }] },
+            ]}
+          />
+          <View style={styles.chartTypeButtons}>
+            {chartOptions.map(({ id, Icon, label }) => {
+              const selected = chartType === id;
+              return (
+                <TouchableOpacity
+                  key={id}
+                  style={styles.chartTypeButton}
+                  onPress={() => setChartType(id)}
+                  accessibilityRole="button"
+                  accessibilityLabel={label}
+                  accessibilityState={{ selected }}
+                >
+                  <Icon color={selected ? '#FFFFFF' : theme.colors.text} size={18} />
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </View>
       </View>
 
       <ScrollView
         style={styles.content}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => void handleRefresh()}
+            tintColor={theme.colors.primary}
+            colors={[theme.colors.primary]}
+          />
+        }
       >
         <View style={[styles.chartContainer, { backgroundColor: theme.colors.surface }]}>
           {Platform.OS !== 'web' ? (
@@ -517,7 +571,7 @@ export default function ActivityScreen() {
         <View style={styles.statsGrid}>
           <StatCard
             title={t('activity.calories')}
-            value={String(summary.totalCalories)}
+            value={summary.totalCalories}
             subtitle={t('activity.total')}
             icon={Flame}
             accent={theme.colors.error}
@@ -525,7 +579,7 @@ export default function ActivityScreen() {
           />
           <StatCard
             title={t('activity.exerciseMinutes')}
-            value={String(summary.exerciseMinutes)}
+            value={summary.exerciseMinutes}
             subtitle={'min'}
             icon={Activity}
             accent={theme.colors.success}
@@ -536,7 +590,7 @@ export default function ActivityScreen() {
         <View style={styles.statsGrid}>
           <StatCard
             title={t('activity.exercisesCompleted')}
-            value={String(summary.exercisesCompleted)}
+            value={summary.exercisesCompleted}
             subtitle={range === 'today' ? t('activity.today') : range === 'week' ? t('activity.last7') : t('activity.last30')}
             icon={Activity}
             accent={theme.colors.primary}
@@ -668,8 +722,15 @@ export default function ActivityScreen() {
         </View>
 
         {isLoading ? (
-          <View style={styles.loadingRow} testID="activity.loading">
-            <Text style={[styles.loadingText, { color: theme.colors.textSecondary }]}>{t('activity.loading')}</Text>
+          <View
+            style={styles.loadingSkeleton}
+            testID="activity.loading"
+            accessible
+            accessibilityLabel={t('activity.loading')}
+          >
+            <SkeletonBlock height={14} width="40%" radius={7} />
+            <SkeletonBlock height={96} radius={18} />
+            <SkeletonBlock height={96} radius={18} />
           </View>
         ) : null}
       </ScrollView>
@@ -789,24 +850,42 @@ const styles = StyleSheet.create({
     fontSize: 12,
     marginTop: 4,
   },
-  loadingRow: {
+  loadingSkeleton: {
+    gap: 12,
     paddingVertical: 14,
-    alignItems: 'center',
-  },
-  loadingText: {
-    fontSize: 12,
-    fontWeight: '600' as const,
   },
   chartTypeSelector: {
     flexDirection: 'row',
-    gap: 10,
     paddingHorizontal: 20,
     marginBottom: 16,
     justifyContent: 'center',
   },
+  chartTypeBox: {
+    width: CHART_STEP * CHART_TYPES.length - CHART_BUTTON_GAP,
+    height: CHART_BUTTON_SIZE,
+  },
+  chartTypeSurface: {
+    position: 'absolute' as const,
+    top: 0,
+    width: CHART_BUTTON_SIZE,
+    height: CHART_BUTTON_SIZE,
+    borderRadius: 14,
+  },
+  chartTypePill: {
+    position: 'absolute' as const,
+    top: 0,
+    left: 0,
+    width: CHART_BUTTON_SIZE,
+    height: CHART_BUTTON_SIZE,
+    borderRadius: 14,
+  },
+  chartTypeButtons: {
+    flexDirection: 'row',
+    gap: CHART_BUTTON_GAP,
+  },
   chartTypeButton: {
-    width: 48,
-    height: 48,
+    width: CHART_BUTTON_SIZE,
+    height: CHART_BUTTON_SIZE,
     borderRadius: 14,
     justifyContent: 'center',
     alignItems: 'center',

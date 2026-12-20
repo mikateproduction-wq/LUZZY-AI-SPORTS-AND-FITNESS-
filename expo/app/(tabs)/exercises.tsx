@@ -10,6 +10,7 @@ import {
   Animated,
   Modal,
   FlatList,
+  RefreshControl,
   type GestureResponderEvent,
   type ListViewToken,
   LayoutAnimation,
@@ -24,6 +25,7 @@ import { useQuery } from '@tanstack/react-query';
 import { fetchExerciseCatalog } from '@/lib/catalog';
 import { useTheme } from '@/contexts/ThemeContext';
 import { useLanguage } from '@/contexts/LanguageContext';
+import { useAuth } from '@/contexts/AuthContext';
 import type { Key as TranslationKey } from '@/constants/i18n';
 import { getExerciseTranslation } from '@/data/exerciseTranslations';
 import { Exercise, ExerciseCategory, FitnessLevel } from '@/types/fitness';
@@ -36,6 +38,7 @@ import { AnimatedReveal } from '@/components/AnimatedReveal';
 import { useReduceMotion } from '@/hooks/useReduceMotion';
 import { PressScale } from '@/components/PressScale';
 import { SkeletonRow } from '@/components/SkeletonRow';
+import { FavoriteButton } from '@/components/FavoriteButton';
 
 const SPORT_GRID_GAP = 10;
 const SCREEN_HORIZONTAL_PADDING = 16;
@@ -114,6 +117,7 @@ function ExerciseRow({ exercise, revealed, revealDelay }: ExerciseRowProps) {
             ))}
           </View>
         </View>
+        <FavoriteButton exerciseKey={exercise.id} size={18} />
         <ChevronRight size={18} color={theme.colors.textSecondary} />
       </PressScale>
     </AnimatedReveal>
@@ -149,6 +153,16 @@ export default function ExercisesScreen() {
     Animated.timing(focusAnim, { toValue: focused ? 1 : 0, duration: 250, useNativeDriver: false }).start();
   }, [focusAnim, reduceMotion]);
   const [selectedSport, setSelectedSport] = useState<string | null>(null);
+  const { refreshProfile } = useAuth();
+  const [refreshing, setRefreshing] = useState<boolean>(false);
+  const handleRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await refreshProfile();
+    } finally {
+      setRefreshing(false);
+    }
+  }, [refreshProfile]);
   const [showSportPicker, setShowSportPicker] = useState<boolean>(false);
 
   // Read-only catalog from Supabase merged over the local bundle
@@ -492,6 +506,14 @@ export default function ExercisesScreen() {
                   revealDelay={revealedRows.get(item.id) ?? 0}
                 />
               )}
+              refreshControl={
+                <RefreshControl
+                  refreshing={refreshing}
+                  onRefresh={() => void handleRefresh()}
+                  tintColor={theme.colors.primary}
+                  colors={[theme.colors.primary]}
+                />
+              }
               style={styles.exercisesList}
               contentContainerStyle={styles.exercisesContent}
               showsVerticalScrollIndicator={false}

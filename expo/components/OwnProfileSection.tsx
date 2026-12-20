@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { View, Text, TextInput, Pressable, Modal, FlatList, StyleSheet } from 'react-native';
+import { View, Text, TextInput, Pressable, Modal, FlatList, StyleSheet, LayoutAnimation } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Edit } from 'lucide-react-native';
 
@@ -14,6 +14,7 @@ import { validatePseudo, normalizePseudo, PSEUDO_MIN, PSEUDO_MAX } from '@/utils
 import { sanitizeName } from '@/utils/validation';
 import { logger } from '@/utils/logger';
 import { touchHitSlop } from '@/lib/a11y';
+import { useReduceMotion } from '@/hooks/useReduceMotion';
 
 const NAME_MAX = 60;
 
@@ -33,6 +34,14 @@ export function OwnProfileSection() {
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const reduceMotion = useReduceMotion();
+
+  const setEditingAnimated = (value: boolean) => {
+    if (!reduceMotion) {
+      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    }
+    setEditing(value);
+  };
 
   const filteredCountries = useMemo(() => {
     const q = countryQuery.trim().toLowerCase();
@@ -53,11 +62,11 @@ export function OwnProfileSection() {
     setCountry(currentCountry);
     setFormError(null);
     setSuccessMessage(null);
-    setEditing(true);
+    setEditingAnimated(true);
   };
 
   const cancelEditing = () => {
-    setEditing(false);
+    setEditingAnimated(false);
     setFormError(null);
     setPickerOpen(false);
   };
@@ -91,7 +100,7 @@ export function OwnProfileSection() {
     if (pseudoChanged) patch.pseudo = normalized;
 
     if (Object.keys(patch).length === 0) {
-      setEditing(false);
+      setEditingAnimated(false);
       return;
     }
 
@@ -114,12 +123,17 @@ export function OwnProfileSection() {
       if (error) {
         logger.error('[OwnProfile] update failed', { status: error.status, code: error.code });
         // 23505 : violation d'unicité, le pseudo vient d'être pris par un autre joueur.
-        setFormError(error.code === '23505' ? t('form.pseudoTaken') : t('form.saveError'));
+        if (error.code === '23505') {
+          setFormError(t('form.pseudoTaken'));
+        } else {
+          setFormError(t('form.saveError'));
+          showSnackbar(t('form.saveError'), 'error');
+        }
         return;
       }
 
       await refreshProfile();
-      setEditing(false);
+      setEditingAnimated(false);
       setSuccessMessage(t('ownProfile.saved'));
       showSnackbar(t('ownProfile.saved'), 'success');
     } catch (err) {

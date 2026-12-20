@@ -5,7 +5,7 @@ import { ActivityDayStats, ActivityState } from '@/types/fitness';
 import { logger } from '@/utils/logger';
 import { secureStorage } from '@/utils/secureStorage';
 import { getAuthUserId } from '@/lib/supabase';
-import { pullDailyActivity, pushDailyActivity } from '@/lib/supabaseSync';
+import { pullDailyActivity, pullStreak, pushDailyActivity } from '@/lib/supabaseSync';
 
 const ACTIVITY_STORAGE_KEY = '@fitness_activity_v1';
 const MAX_DAYS_STORED = 35;
@@ -80,6 +80,8 @@ export const [ActivityProvider, useActivity] = createContextHook(() => {
   });
 
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  // Série de jours consécutifs actifs, calculée côté serveur (get_my_streak). 0 hors connexion.
+  const [streak, setStreak] = useState<number>(0);
   const persist = useCallback(async (nextByDate: Record<string, ActivityDayStats>) => {
     try {
       const payload: StoredActivity = {
@@ -177,6 +179,18 @@ export const [ActivityProvider, useActivity] = createContextHook(() => {
     []
   );
 
+  const refreshStreak = useCallback(async () => {
+    try {
+      const userId = await getAuthUserId();
+      if (!userId) return;
+      const { data, error } = await pullStreak(toDateKey(new Date()));
+      if (error || data === null) return;
+      setStreak(data);
+    } catch (error) {
+      logger.error('[Activity] streak error', error);
+    }
+  }, []);
+
   const updateDay = useCallback(
     (dateKey: string, updater: (prev: ActivityDayStats) => ActivityDayStats) => {
       setByDate((prev) => {
@@ -188,17 +202,21 @@ export const [ActivityProvider, useActivity] = createContextHook(() => {
         // Mirror the day up to Supabase (fire-and-forget, offline-safe).
         void (async () => {
           const userId = await getAuthUserId();
-          if (userId) await pushDailyActivity(userId, nextDay);
+          if (!userId) return;
+          const error = await pushDailyActivity(userId, nextDay);
+          // La série ne se recalcule qu'une fois la journée réellement enregistrée côté serveur.
+          if (!error) void refreshStreak();
         })();
         return nextByDate;
       });
     },
-    [ensureToday, persist]
+    [ensureToday, persist, refreshStreak]
   );
 
   useEffect(() => {
     void load().finally(() => setIsLoading(false));
-  }, [load]);
+    void refreshStreak();
+  }, [load, refreshStreak]);
 
   const addExerciseSession = useCallback(
     (minutes: number, calories: number) => {
@@ -225,6 +243,10 @@ export const [ActivityProvider, useActivity] = createContextHook(() => {
   );
 
 
+  const refresh = useCallback(async () => {
+    await load();
+  }, [load]);
+
   const resetToday = useCallback(() => {
     const key = toDateKey(new Date());
     updateDay(key, () => makeEmptyDay(key));
@@ -234,6 +256,7 @@ export const [ActivityProvider, useActivity] = createContextHook(() => {
     const todayKey = toDateKey(new Date());
     const empty = { [todayKey]: makeEmptyDay(todayKey) };
     setByDate(empty);
+    setStreak(0);
     try {
       await secureStorage.removeItem(ACTIVITY_STORAGE_KEY);
     } catch (error) {
@@ -281,10 +304,12 @@ export const [ActivityProvider, useActivity] = createContextHook(() => {
 
   return useMemo(() => ({
     ...state,
+    streak,
     isLoading,
     addExerciseSession,
     addExerciseMinutes,
     resetToday,
+    refresh,
     clearAllActivity,
-  }), [state, isLoading, addExerciseSession, addExerciseMinutes, resetToday, clearAllActivity]);
+  }), [state, streak, isLoading, addExerciseSession, addExerciseMinutes, refresh, resetToday, clearAllActivity]);
 });

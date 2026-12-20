@@ -30,7 +30,6 @@ import { logger } from '@/utils/logger';
 import { clampInt, sanitizeText } from '@/utils/validation';
 import { AnimatedNumber } from '@/components/AnimatedNumber';
 import { BounceOnChange } from '@/components/BounceOnChange';
-import { RankUpCelebration } from '@/components/RankUpCelebration';
 
 const RANK_COLORS: Record<Rank, { bg: string; accent: string; glow: string }> = {
   bronze: { bg: '#CD7F32', accent: '#8B5A2B', glow: '#CD7F3240' },
@@ -403,7 +402,6 @@ export default function ProfileScreen() {
           </View>
         </TouchableOpacity>
 
-        <RankUpCelebration rank={rankInfo.rank} />
         <OwnProfileSection />
 
         <View style={[styles.rankCard, { backgroundColor: theme.colors.surface }]}>

@@ -9,12 +9,14 @@ import { LanguageProvider, useLanguage } from "@/contexts/LanguageContext";
 import { ThemeProvider } from "@/contexts/ThemeContext";
 import { ProfileProvider } from "@/contexts/ProfileContext";
 import { ActivityProvider } from "@/contexts/ActivityContext";
+import { FavoritesProvider } from "@/contexts/FavoritesContext";
 import { NotificationProvider } from "@/contexts/NotificationContext";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import IntroVideoOverlay from "@/components/IntroVideoOverlay";
 import { ResponsiveFrame } from "@/components/ResponsiveFrame";
 import { DialogProvider } from "@/components/DialogProvider";
 import { SnackbarProvider } from "@/components/SnackbarProvider";
+import { RankUpCelebration } from "@/components/RankUpCelebration";
 import LoadingOverlay from "@/components/LoadingOverlay";
 import { logger } from "@/utils/logger";
 
@@ -64,6 +66,7 @@ function RootLayoutNav() {
           <Stack.Screen name="exercise/[id]" options={{ headerShown: false }} />
           <Stack.Screen name="+not-found" />
         </Stack>
+        <RankUpCelebration />
         </SnackbarProvider>
       </DialogProvider>
     </ResponsiveFrame>
@@ -156,6 +159,7 @@ export default function RootLayout() {
             <AuthProvider>
               <ProfileProvider>
                 <ActivityProvider>
+                  <FavoritesProvider>
                   <NotificationProvider>
                   <View style={styles.root}>
                     {(showApp || phase === "ready") && (
@@ -185,7 +189,8 @@ export default function RootLayout() {
                       pointerEvents="none"
                     />
                   </View>
-                </NotificationProvider>
+                  </NotificationProvider>
+                </FavoritesProvider>
               </ActivityProvider>
             </ProfileProvider>
             </AuthProvider>

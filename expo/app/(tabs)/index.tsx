@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { AnimatedReveal } from '@/components/AnimatedReveal';
+import { AnimatedNumber } from '@/components/AnimatedNumber';
 import { SpinningLogo } from '@/components/SpinningLogo';
 import {
   View,
@@ -24,6 +25,7 @@ import { EXERCISES } from '@/data/exercises';
 import WeatherCard from '@/components/WeatherCard';
 import { StepsCard } from '@/components/StepsCard';
 import { PressScale } from '@/components/PressScale';
+import { BounceOnChange } from '@/components/BounceOnChange';
 
 
 export default function HomeScreen() {
@@ -40,7 +42,7 @@ export default function HomeScreen() {
       setRefreshing(false);
     }
   }, [refreshProfile]);
-  const { today } = useActivity();
+  const { today, streak } = useActivity();
 
   const [fadeAnim] = useState(() => new Animated.Value(0));
   const [slideAnim] = useState(() => new Animated.Value(20));
@@ -76,6 +78,21 @@ export default function HomeScreen() {
                 <Text style={[styles.greeting, { color: theme.colors.text }]} accessibilityRole="header">{greeting}</Text>
                 <Text style={[styles.appName, { color: theme.colors.textSecondary }]}>{t('home.appName')}</Text>
               </View>
+              <View style={styles.headerRight}>
+                {streak > 0 && (
+                  <BounceOnChange trigger={streak}>
+                    <View
+                      style={[styles.streakBadge, { backgroundColor: theme.colors.surface }]}
+                      accessible
+                      accessibilityLabel={t('streak.a11y', { count: String(streak) })}
+                    >
+                      <Flame size={16} color="#FF4D4D" fill="#FF4D4D" />
+                      <Text style={[styles.streakText, { color: theme.colors.text }]}>
+                        {streak} {t('streak.label')}
+                      </Text>
+                    </View>
+                  </BounceOnChange>
+                )}
               <TouchableOpacity
                 style={[styles.rankBadge, { backgroundColor: theme.colors.surface }]}
                 accessibilityRole="button"
@@ -88,6 +105,7 @@ export default function HomeScreen() {
                   {rankInfo.rank.toUpperCase()}
                 </Text>
               </TouchableOpacity>
+              </View>
             </View>
 
             {refreshing && (
@@ -101,7 +119,7 @@ export default function HomeScreen() {
                 <View style={[styles.statIconWrap, { backgroundColor: theme.colors.primary + '15' }]}>
                   <Flame size={16} color={theme.colors.primary} />
                 </View>
-                <Text style={[styles.statValue, { color: theme.colors.text }]}>{today.totalCalories}</Text>
+                <AnimatedNumber value={today.totalCalories} style={[styles.statValue, { color: theme.colors.text }]} />
                 <Text style={[styles.statLabel, { color: theme.colors.textSecondary }]}>{t('home.activityLabel')}</Text>
               </View>
               <View style={[styles.statDivider, { backgroundColor: theme.colors.border }]} />
@@ -109,7 +127,7 @@ export default function HomeScreen() {
                 <View style={[styles.statIconWrap, { backgroundColor: '#10B98115' }]}>
                   <Dumbbell size={16} color="#10B981" />
                 </View>
-                <Text style={[styles.statValue, { color: theme.colors.text }]}>{today.exercisesCompleted}</Text>
+                <AnimatedNumber value={today.exercisesCompleted} style={[styles.statValue, { color: theme.colors.text }]} />
                 <Text style={[styles.statLabel, { color: theme.colors.textSecondary }]}>{t('home.workoutsLabel')}</Text>
               </View>
               <View style={[styles.statDivider, { backgroundColor: theme.colors.border }]} />
@@ -117,7 +135,7 @@ export default function HomeScreen() {
                 <View style={[styles.statIconWrap, { backgroundColor: '#3B82F615' }]}>
                   <Clock size={16} color="#3B82F6" />
                 </View>
-                <Text style={[styles.statValue, { color: theme.colors.text }]}>{today.exerciseMinutes}</Text>
+                <AnimatedNumber value={today.exerciseMinutes} style={[styles.statValue, { color: theme.colors.text }]} />
                 <Text style={[styles.statLabel, { color: theme.colors.textSecondary }]}>{t('home.minutesLabel')}</Text>
               </View>
             </View>
@@ -233,6 +251,24 @@ const styles = StyleSheet.create({
     borderRadius: 20,
   },
   rankText: {
+    fontSize: 12,
+    fontWeight: '800' as const,
+    letterSpacing: 0.5,
+  },
+  headerRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  streakBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 20,
+  },
+  streakText: {
     fontSize: 12,
     fontWeight: '800' as const,
     letterSpacing: 0.5,

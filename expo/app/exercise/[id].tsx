@@ -32,6 +32,10 @@ import { touchHitSlop } from '@/lib/a11y';
 import Exercise3DAnimation from '@/components/Exercise3DAnimation';
 import { AnimatedReveal } from '@/components/AnimatedReveal';
 import { Confetti } from '@/components/Confetti';
+import { ProgressRing } from '@/components/ProgressRing';
+import { BounceOnChange } from '@/components/BounceOnChange';
+import { FavoriteButton } from '@/components/FavoriteButton';
+import { useSnackbar } from '@/components/SnackbarProvider';
 import { useReduceMotion } from '@/hooks/useReduceMotion';
 import { isoWeekId, MOTION } from '@/lib/motion';
 import * as Haptics from 'expo-haptics';
@@ -68,7 +72,7 @@ export default function ExerciseDetailScreen() {
   const [timerState, setTimerState] = useState<TimerState>('idle');
   const [secondsLeft, setSecondsLeft] = useState(totalSeconds);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const [progressAnim] = useState(() => new Animated.Value(1));
+  const { show: showSnackbar } = useSnackbar();
   const [pulseAnim] = useState(() => new Animated.Value(1));
 
   useEffect(() => {
@@ -92,17 +96,6 @@ export default function ExerciseDetailScreen() {
     }
     return () => { if (intervalRef.current) clearInterval(intervalRef.current); };
   }, [timerState]);
-
-  useEffect(() => {
-    if (totalSeconds > 0) {
-      const progress = secondsLeft / totalSeconds;
-      Animated.timing(progressAnim, {
-        toValue: progress,
-        duration: 500,
-        useNativeDriver: false,
-      }).start();
-    }
-  }, [secondsLeft, totalSeconds, progressAnim]);
 
   useEffect(() => {
     if (timerState === 'running') {
@@ -150,6 +143,7 @@ export default function ExerciseDetailScreen() {
       Animated.timing(flashOpacity, { toValue: 0, duration: MOTION.slow + 50, useNativeDriver: true }).start();
     }
     void markFirstSessionOfWeek();
+    showSnackbar(t('exercise.completedTitle'), 'success');
   };
 
   useEffect(() => {
@@ -167,7 +161,6 @@ export default function ExerciseDetailScreen() {
   const resetTimer = () => {
     setTimerState('idle');
     setSecondsLeft(totalSeconds);
-    progressAnim.setValue(1);
   };
 
   const formatTime = (s: number) => {
@@ -196,11 +189,6 @@ export default function ExerciseDetailScreen() {
     );
   }
 
-  const progressWidth = progressAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: ['0%', '100%'],
-  });
-
   return (
     <Animated.View style={{ flex: 1, opacity: themeOpacity }}>
       <SafeAreaView
@@ -220,7 +208,9 @@ export default function ExerciseDetailScreen() {
           <Text style={[styles.headerTitle, { color: theme.colors.text }]} accessibilityRole="header">
             {t('exercise.details')}
           </Text>
-          <View style={styles.headerSpacer} />
+          <View style={styles.headerSpacer}>
+            <FavoriteButton exerciseKey={exercise.id} size={22} />
+          </View>
         </View>
 
         <ScrollView
@@ -327,23 +317,31 @@ export default function ExerciseDetailScreen() {
                 {t('exercise.timer')}
               </Text>
 
-              <View style={[styles.progressBarBg, { backgroundColor: theme.colors.border }]}>
-                <Animated.View
-                  style={[
-                    styles.progressBarFill,
-                    { backgroundColor: getTimerColor(), width: progressWidth },
-                  ]}
+              <View style={styles.timerRing}>
+                <ProgressRing
+                  progress={totalSeconds > 0 ? secondsLeft / totalSeconds : 0}
+                  size={200}
+                  strokeWidth={8}
+                  color={getTimerColor()}
+                  trackColor={theme.colors.border}
                 />
+                <View style={styles.timerCenter}>
+                  <BounceOnChange
+                    trigger={timerState === 'running' && secondsLeft <= 5 ? secondsLeft : 0}
+                    scale={1.05}
+                  >
+                    <Animated.Text
+                      style={[
+                        styles.timerDisplay,
+                        timerState === 'done' && styles.timerDisplayDone,
+                        { color: getTimerColor(), transform: [{ scale: pulseAnim }] },
+                      ]}
+                    >
+                      {timerState === 'done' ? `✓ ${t('exercise.done')}` : formatTime(secondsLeft)}
+                    </Animated.Text>
+                  </BounceOnChange>
+                </View>
               </View>
-
-              <Animated.Text
-                style={[
-                  styles.timerDisplay,
-                  { color: getTimerColor(), transform: [{ scale: pulseAnim }] },
-                ]}
-              >
-                {timerState === 'done' ? `✓ ${t('exercise.done')}` : formatTime(secondsLeft)}
-              </Animated.Text>
 
               <View style={styles.timerButtons}>
                 {timerState === 'idle' || timerState === 'done' ? (
@@ -488,7 +486,7 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.1, shadowRadius: 4, elevation: 3,
   },
   headerTitle: { fontSize: 18, fontWeight: '600' as const },
-  headerSpacer: { width: 40 },
+  headerSpacer: { width: 40, alignItems: 'center', justifyContent: 'center' },
   scrollView: { flex: 1 },
   content: { paddingBottom: 40 },
   imageContainer: {
@@ -541,10 +539,25 @@ const styles = StyleSheet.create({
     gap: 14,
   },
   timerLabel: { fontSize: 13, fontWeight: '600' as const, textAlign: 'center' },
-  progressBarBg: {
-    height: 6, borderRadius: 3, overflow: 'hidden',
+  timerRing: {
+    width: 200,
+    height: 200,
+    alignSelf: 'center' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
   },
-  progressBarFill: { height: '100%', borderRadius: 3 },
+  timerCenter: {
+    position: 'absolute' as const,
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+  },
+  timerDisplayDone: {
+    fontSize: 22,
+  },
   timerDisplay: {
     fontSize: 52, fontWeight: '800' as const, textAlign: 'center', letterSpacing: -1,
   },

@@ -87,7 +87,25 @@ export async function pullFitnessProfile(
     "user_fitness_profiles",
     { query: `select=*&user_id=eq.${encodeURIComponent(userId)}&limit=1` }
   );
-  return { data: data?.[0] ?? null, error };
+  const row = data?.[0] ?? null;
+  if (error || !row) return { data: row, error };
+
+  // medical_restrictions is stored encrypted: the server decrypts it for the connected user only.
+  const { data: restrictions, error: decryptError } = await supabaseRequest<string | null>(
+    "rpc/get_my_medical_restrictions",
+    { method: "POST", body: {} }
+  );
+  if (decryptError) {
+    logger.error("[Sync] get_my_medical_restrictions failed", {
+      status: decryptError.status,
+      code: decryptError.code,
+    });
+    return { data: null, error: decryptError };
+  }
+  return {
+    data: { ...row, medical_restrictions: typeof restrictions === "string" ? restrictions : null },
+    error: null,
+  };
 }
 
 export async function pushFitnessProfile(
@@ -176,23 +194,80 @@ export async function pullUserXp(
 }
 
 /**
- * Push XP only if it is HIGHER than the server value (XP can never decrease).
- * Read-modify-write; a concurrent higher server value is simply kept.
+ * Push the local XP. The server (rpc sync_xp) is the only writer of user_xp: it never
+ * lowers XP and grants at most 1000 XP per UTC day, whatever value is sent.
  */
-export async function pushUserXp(userId: string, xp: number): Promise<SupabaseError | null> {
-  const { data, error: pullError } = await pullUserXp(userId);
-  if (pullError) return pullError;
-  const remoteXp = typeof data?.xp === "number" ? data.xp : 0;
-  if (xp <= remoteXp) return null;
-
-  const { error } = await supabaseRequest("user_xp", {
+export async function pushUserXp(xp: number): Promise<SupabaseError | null> {
+  const { error } = await supabaseRequest("rpc/sync_xp", {
     method: "POST",
-    query: "on_conflict=user_id",
-    prefer: "resolution=merge-duplicates,return=minimal",
-    body: { user_id: userId, xp: clampInt(xp, 0, 1_000_000) },
+    body: { p_xp: clampInt(xp, 0, 1_000_000) },
   });
   if (error) {
     logger.error("[Sync] pushUserXp failed", { status: error.status, code: error.code });
   }
   return error;
+}
+
+// ---------------------------------------------------------------------------
+// exercise_favorites — per user, keyed by the local exercise id (RLS: own rows)
+// ---------------------------------------------------------------------------
+
+/** Keys of the connected user's favorite exercises, oldest first. */
+export async function pullFavoriteKeys(
+  userId: string
+): Promise<{ data: string[] | null; error: SupabaseError | null }> {
+  const { data, error } = await supabaseRequest<{ exercise_key: string }[]>("exercise_favorites", {
+    query:
+      `select=exercise_key&user_id=eq.${encodeURIComponent(userId)}` +
+      `&order=created_at.asc&limit=500`,
+  });
+  if (error) return { data: null, error };
+  return { data: (data ?? []).map((row) => row.exercise_key), error: null };
+}
+
+/** Idempotent: adding an existing favorite is a no-op on the server. */
+export async function addFavoriteKey(userId: string, exerciseKey: string): Promise<SupabaseError | null> {
+  const { error } = await supabaseRequest("exercise_favorites", {
+    method: "POST",
+    query: "on_conflict=user_id,exercise_key",
+    prefer: "resolution=ignore-duplicates,return=minimal",
+    body: { user_id: userId, exercise_key: exerciseKey },
+  });
+  if (error) {
+    logger.error("[Sync] addFavoriteKey failed", { status: error.status, code: error.code });
+  }
+  return error;
+}
+
+export async function removeFavoriteKey(userId: string, exerciseKey: string): Promise<SupabaseError | null> {
+  const { error } = await supabaseRequest("exercise_favorites", {
+    method: "DELETE",
+    query:
+      `user_id=eq.${encodeURIComponent(userId)}` +
+      `&exercise_key=eq.${encodeURIComponent(exerciseKey)}`,
+    prefer: "return=minimal",
+  });
+  if (error) {
+    logger.error("[Sync] removeFavoriteKey failed", { status: error.status, code: error.code });
+  }
+  return error;
+}
+
+// ---------------------------------------------------------------------------
+// get_my_streak — computed server-side (consecutive active days)
+// ---------------------------------------------------------------------------
+
+/**
+ * Consecutive active days ending today (or yesterday when today is not active yet).
+ * `dateKey` is the client's local calendar day (YYYY-MM-DD) so the streak matches the user's day.
+ */
+export async function pullStreak(
+  dateKey: string
+): Promise<{ data: number | null; error: SupabaseError | null }> {
+  const { data, error } = await supabaseRequest<number | null>("rpc/get_my_streak", {
+    method: "POST",
+    body: { p_today: dateKey },
+  });
+  if (error) return { data: null, error };
+  return { data: typeof data === "number" ? data : 0, error: null };
 }

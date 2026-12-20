@@ -11,6 +11,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   SafeAreaView,
+  Animated,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 
@@ -29,11 +30,13 @@ import { logger } from '@/utils/logger';
 import { AnimatedBar } from '@/components/AnimatedBar';
 import { AnimatedCheck } from '@/components/AnimatedCheck';
 import { ShakeView } from '@/components/ShakeView';
+import { Confetti } from '@/components/Confetti';
 
 type PseudoState = 'idle' | 'checking' | 'available' | 'taken' | 'invalid' | 'error';
 
 const PSEUDO_DEBOUNCE_MS = 400;
 const NAME_MAX = 60;
+const WELCOME_DURATION_MS = 1600;
 
 export default function OnboardingScreen() {
   const router = useRouter();
@@ -52,6 +55,8 @@ export default function OnboardingScreen() {
   const [submitting, setSubmitting] = useState(false);
   const [pseudoShake, setPseudoShake] = useState(0);
   const [formError, setFormError] = useState<string | null>(null);
+  const [welcomeVisible, setWelcomeVisible] = useState(false);
+  const [welcomeOpacity] = useState(() => new Animated.Value(0));
 
   // Vérification du pseudo : validation locale d'abord, puis disponibilité en base après une pause.
   useEffect(() => {
@@ -82,6 +87,19 @@ export default function OnboardingScreen() {
       clearTimeout(timer);
     };
   }, [pseudo]);
+
+  useEffect(() => {
+    if (!welcomeVisible) return;
+    Animated.timing(welcomeOpacity, { toValue: 1, duration: 250, useNativeDriver: true }).start();
+  }, [welcomeVisible, welcomeOpacity]);
+
+  useEffect(() => {
+    if (!welcomeVisible) return;
+    const timer = setTimeout(() => {
+      void refreshProfile().finally(() => router.replace('/(tabs)'));
+    }, WELCOME_DURATION_MS);
+    return () => clearTimeout(timer);
+  }, [welcomeVisible, refreshProfile, router]);
 
   const filteredCountries = useMemo(() => {
     const q = countryQuery.trim().toLowerCase();
@@ -150,8 +168,7 @@ export default function OnboardingScreen() {
         setFormError(error.code === '23505' ? t('form.pseudoTaken') : t('form.saveError'));
         return;
       }
-      await refreshProfile();
-      router.replace('/(tabs)');
+      setWelcomeVisible(true);
     } catch (err) {
       logger.error('[Onboarding] unexpected failure', err);
       setFormError(t('form.saveError'));
@@ -258,6 +275,22 @@ export default function OnboardingScreen() {
         </ScrollView>
       </KeyboardAvoidingView>
 
+      <Animated.View
+        pointerEvents={welcomeVisible ? 'auto' : 'none'}
+        importantForAccessibility={welcomeVisible ? 'yes' : 'no-hide-descendants'}
+        accessibilityElementsHidden={!welcomeVisible}
+        style={[styles.welcome, { backgroundColor: theme.colors.background, opacity: welcomeOpacity }]}
+      >
+        <AnimatedCheck visible={welcomeVisible} color={theme.colors.success} size={72} />
+        <Text style={[styles.welcomeTitle, { color: theme.colors.text }]} accessibilityRole="header">
+          {t('onboarding.welcomeTitle', { name: firstName.trim() })}
+        </Text>
+        <Text style={[styles.welcomeSubtitle, { color: theme.colors.textSecondary }]}>
+          {t('onboarding.welcomeSubtitle')}
+        </Text>
+        <Confetti trigger={welcomeVisible ? 1 : 0} />
+      </Animated.View>
+
       <Modal visible={pickerOpen} animationType="slide" onRequestClose={() => setPickerOpen(false)}>
         <SafeAreaView style={[styles.safe, { backgroundColor: theme.colors.background }]}>
           <View style={styles.pickerHeader}>
@@ -324,6 +357,19 @@ const styles = StyleSheet.create({
   hintRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6, minHeight: 16 },
   hint: { fontSize: 12, flexShrink: 1 },
   progressWrap: { marginBottom: 4 },
+  welcome: {
+    position: 'absolute' as const,
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 32,
+    gap: 16,
+  },
+  welcomeTitle: { fontSize: 24, fontWeight: '800', textAlign: 'center' },
+  welcomeSubtitle: { fontSize: 15, textAlign: 'center', lineHeight: 22 },
   error: { fontSize: 14, marginTop: 16 },
   submit: { marginTop: 28, borderRadius: 14, paddingVertical: 16, alignItems: 'center' },
   submitText: { color: '#FFFFFF', fontSize: 16, fontWeight: '700' },
