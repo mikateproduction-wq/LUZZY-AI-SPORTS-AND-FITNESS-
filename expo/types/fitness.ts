@@ -35,6 +35,7 @@ export interface UserProfile {
   activityLevel?: ActivityLevel;
   dietaryPreference?: DietaryPreference;
   medicalRestrictions?: string;
+  weeklyGoal?: number;
   email?: string;
   phoneNumber?: string;
 }

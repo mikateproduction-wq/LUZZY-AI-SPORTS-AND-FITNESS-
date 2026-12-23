@@ -24,6 +24,7 @@ import { useActivity } from '@/contexts/ActivityContext';
 import { EXERCISES } from '@/data/exercises';
 import WeatherCard from '@/components/WeatherCard';
 import { StepsCard } from '@/components/StepsCard';
+import { HomeGoals } from '@/components/HomeGoals';
 import { PressScale } from '@/components/PressScale';
 import { BounceOnChange } from '@/components/BounceOnChange';
 
@@ -139,6 +140,8 @@ export default function HomeScreen() {
                 <Text style={[styles.statLabel, { color: theme.colors.textSecondary }]}>{t('home.minutesLabel')}</Text>
               </View>
             </View>
+
+            <HomeGoals />
 
             <WeatherCard />
 

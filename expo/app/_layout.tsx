@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { router, Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
+import * as Linking from "expo-linking";
 import React, { useEffect, useRef, useState, useCallback } from "react";
 import { Animated, Easing, StyleSheet, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -19,6 +20,7 @@ import { SnackbarProvider } from "@/components/SnackbarProvider";
 import { RankUpCelebration } from "@/components/RankUpCelebration";
 import LoadingOverlay from "@/components/LoadingOverlay";
 import { logger } from "@/utils/logger";
+import { parseInviteToken } from "@/lib/social";
 
 SplashScreen.preventAutoHideAsync();
 
@@ -40,6 +42,15 @@ function StartupRouteController({ enabled, onReady }: StartupRouteControllerProp
 
     hasRoutedRef.current = true;
     router.replace(!user ? "/auth" : profile ? "/(tabs)" : "/onboarding");
+    // Démarrage à froid par un lien d'ami : la redirection initiale ne doit pas le perdre.
+    if (user && profile) {
+      void Linking.getInitialURL()
+        .then((url) => {
+          const token = url ? parseInviteToken(url) : null;
+          if (token) router.push({ pathname: "/invite", params: { token } });
+        })
+        .catch((error) => logger.error("[App] lien initial illisible", error));
+    }
 
     const frame = requestAnimationFrame(() => {
       requestAnimationFrame(onReady);
@@ -64,6 +75,7 @@ function RootLayoutNav() {
           <Stack.Screen name="leaderboard" options={{ headerShown: false }} />
           <Stack.Screen name="settings" options={{ headerShown: false }} />
           <Stack.Screen name="exercise/[id]" options={{ headerShown: false }} />
+          <Stack.Screen name="invite" options={{ headerShown: false, presentation: "modal" }} />
           <Stack.Screen name="+not-found" />
         </Stack>
         <RankUpCelebration />

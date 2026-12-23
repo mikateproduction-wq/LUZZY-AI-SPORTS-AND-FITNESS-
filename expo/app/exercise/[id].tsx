@@ -16,7 +16,6 @@ import {
   Clock,
   Flame,
   Target,
-  CheckCircle,
   Play,
   Pause,
   RotateCcw,
@@ -37,14 +36,17 @@ import { BounceOnChange } from '@/components/BounceOnChange';
 import { FavoriteButton } from '@/components/FavoriteButton';
 import { useSnackbar } from '@/components/SnackbarProvider';
 import { useReduceMotion } from '@/hooks/useReduceMotion';
-import { isoWeekId, MOTION } from '@/lib/motion';
+import { MOTION } from '@/lib/motion';
+import { SessionSummaryCard, type SessionResult } from '@/components/SessionSummaryCard';
+import { clampWeeklyGoal, weeklySessionCount } from '@/lib/plan';
+import { compareWithHistory, computeSessionXp } from '@/lib/sessionSummary';
+import { pullExerciseHistory, pushExerciseSession } from '@/lib/supabaseSync';
+import { getAuthUserId } from '@/lib/supabase';
 import * as Haptics from 'expo-haptics';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { logger } from '@/utils/logger';
 import { useResponsive } from '@/hooks/useResponsive';
 
-const LAST_SESSION_WEEK_KEY = '@fitness_last_session_week';
-
+const HISTORY_LIMIT = 50;
 const HERO_ASPECT_RATIO = 0.65;
 const HERO_MAX_HEIGHT = 480;
 
@@ -55,12 +57,12 @@ export default function ExerciseDetailScreen() {
   const layout = useResponsive();
   const frameWidth = layout.contentMaxWidth ? Math.min(layout.width, layout.contentMaxWidth) : layout.width;
   const heroHeight = Math.min(frameWidth * HERO_ASPECT_RATIO, HERO_MAX_HEIGHT);
-  const { addExerciseSession } = useActivity();
-  const { addXp } = useProfile();
+  const { addExerciseSession, today, month } = useActivity();
+  const { addXp, profile } = useProfile();
   const { language, t } = useLanguage();
   const { id } = useLocalSearchParams();
   const exercise = getExerciseById(id as string);
-  const [hasStarted, setHasStarted] = useState(false);
+  const [result, setResult] = useState<SessionResult | null>(null);
 
   const translation = exercise ? getExerciseTranslation(exercise.id, language) : null;
   const displayName = translation?.name ?? exercise?.name ?? '';
@@ -115,26 +117,39 @@ export default function ExerciseDetailScreen() {
   const [flashOpacity] = useState(() => new Animated.Value(0));
   const [confettiTick, setConfettiTick] = useState<number>(0);
 
-  const markFirstSessionOfWeek = async () => {
+  /** Lit l'historique avant d'ajouter la séance, pour comparer avec la précédente. */
+  const recordSession = async (exerciseKey: string, duration: number, calories: number) => {
+    let comparison: SessionResult['comparison'] = null;
     try {
-      const week = isoWeekId(new Date());
-      const last = await AsyncStorage.getItem(LAST_SESSION_WEEK_KEY);
-      if (last === week) return;
-      await AsyncStorage.setItem(LAST_SESSION_WEEK_KEY, week);
-      setConfettiTick((value) => value + 1);
+      const userId = await getAuthUserId();
+      if (userId) {
+        const history = await pullExerciseHistory(userId, exerciseKey, HISTORY_LIMIT);
+        if (history.data) comparison = compareWithHistory(history.data, new Date(), HISTORY_LIMIT);
+        await pushExerciseSession(exerciseKey, duration, calories);
+      }
     } catch (error) {
-      logger.error('[ExerciseDetail] semaine de séance non enregistrée', error);
+      logger.error('[ExerciseDetail] historique indisponible', error);
     }
+    setResult((current) => (current ? { ...current, comparison } : current));
   };
 
   const handleComplete = () => {
     if (!exercise) return;
     logger.log('[ExerciseDetail] complete');
     addExerciseSession(exercise.duration, exercise.caloriesBurn);
-    const xpGained = Math.round(exercise.duration * 0.5 + exercise.caloriesBurn * 0.1);
+    const xpGained = computeSessionXp(exercise.duration, exercise.caloriesBurn);
     addXp(xpGained);
     logger.log('[ExerciseDetail] XP gained', { xpGained });
-    setHasStarted(true);
+    const weekGoal = clampWeeklyGoal(profile?.weeklyGoal);
+    const weekDone = weeklySessionCount(month, today.dateKey) + 1;
+    setResult({
+      xp: xpGained,
+      duration: exercise.duration,
+      calories: exercise.caloriesBurn,
+      weekDone,
+      weekGoal,
+      comparison: undefined,
+    });
     if (Platform.OS !== 'web') {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     }
@@ -142,7 +157,9 @@ export default function ExerciseDetailScreen() {
       flashOpacity.setValue(0.35);
       Animated.timing(flashOpacity, { toValue: 0, duration: MOTION.slow + 50, useNativeDriver: true }).start();
     }
-    void markFirstSessionOfWeek();
+    // Célébration plein écran réservée à un vrai jalon : l'objectif de la semaine tout juste atteint.
+    if (weekDone === weekGoal) setConfettiTick((value) => value + 1);
+    void recordSession(exercise.id, exercise.duration, exercise.caloriesBurn);
     showSnackbar(t('exercise.completedTitle'), 'success');
   };
 
@@ -161,6 +178,7 @@ export default function ExerciseDetailScreen() {
   const resetTimer = () => {
     setTimerState('idle');
     setSecondsLeft(totalSeconds);
+    setResult(null);
   };
 
   const formatTime = (s: number) => {
@@ -396,6 +414,8 @@ export default function ExerciseDetailScreen() {
               </View>
             </View>
 
+            {result && <SessionSummaryCard result={result} />}
+
             <View style={[styles.diagramSection, { backgroundColor: theme.colors.surface }]}>
               <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>
                 {t('exercise.demo')}
@@ -447,20 +467,6 @@ export default function ExerciseDetailScreen() {
                 ))}
               </View>
             </View>
-
-            {timerState === 'done' && !hasStarted && (
-              <View style={[styles.completedBanner, { backgroundColor: theme.colors.success + '15', borderColor: theme.colors.success }]}>
-                <CheckCircle color={theme.colors.success} size={28} />
-                <View>
-                  <Text style={[styles.completedTitle, { color: theme.colors.success }]}>
-                    {t('exercise.completedTitle')}
-                  </Text>
-                  <Text style={[styles.completedSub, { color: theme.colors.textSecondary }]}>
-                    {t('exercise.completedSub')}
-                  </Text>
-                </View>
-              </View>
-            )}
           </View>
         </ScrollView>
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: '#FFFFFF', opacity: flashOpacity }]} />
@@ -592,13 +598,6 @@ const styles = StyleSheet.create({
   },
   instructionNumberText: { fontSize: 13, fontWeight: '700' as const },
   instructionText: { flex: 1, fontSize: 15, lineHeight: 22 },
-
-  completedBanner: {
-    flexDirection: 'row', alignItems: 'center', gap: 14,
-    padding: 20, borderRadius: 20, borderWidth: 1.5, marginTop: 8, marginBottom: 8,
-  },
-  completedTitle: { fontSize: 17, fontWeight: '800' as const },
-  completedSub: { fontSize: 13, marginTop: 2 },
 
   errorText: { fontSize: 16, textAlign: 'center' as const, marginTop: 32 },
 });

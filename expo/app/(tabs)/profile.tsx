@@ -277,6 +277,7 @@ export default function ProfileScreen() {
     }
 
     void updateProfile({
+      ...profile,
       age: safeAge,
       height: safeHeight,
       weight: safeWeight,
@@ -284,7 +285,7 @@ export default function ProfileScreen() {
       fitnessLevel,
       fitnessGoal,
       activityLevel,
-      medicalRestrictions: safeRestrictions || undefined,
+      medicalRestrictions: safeRestrictions,
     });
 
     setIsEditing(false);

@@ -10,6 +10,7 @@
  *   `rank` is computed server-side and never written by the client.
  */
 
+import { clampWeeklyGoal } from "@/lib/plan";
 import type { ActivityDayStats, FitnessGoal, FitnessLevel, Gender, UserProfile } from "@/types/fitness";
 import { logger } from "@/utils/logger";
 import { isSecureUrl, sanitizeName, sanitizeText, clampInt } from "@/utils/validation";
@@ -36,6 +37,7 @@ export interface UserFitnessProfileRow {
   fitness_goal: string | null;
   activity_level: string | null;
   dietary_preference: string | null;
+  weekly_goal?: number;
   medical_restrictions: string | null;
   phone_number: string | null;
 }
@@ -56,7 +58,8 @@ function fitnessProfileToRow(profile: UserProfile): UserFitnessProfileRow {
     fitness_goal: profile.fitnessGoal ?? null,
     activity_level: profile.activityLevel ?? null,
     dietary_preference: profile.dietaryPreference ?? null,
-    medical_restrictions: restrictions || null,
+    // null = inchangé côté serveur, '' = effacement (voir le trigger de chiffrement).
+    medical_restrictions: restrictions,
     phone_number: profile.phoneNumber
       ? sanitizeText(profile.phoneNumber, LIMITS.phoneNumber)
       : null,
@@ -76,6 +79,7 @@ export function rowToUserProfile(row: UserFitnessProfileRow): Partial<UserProfil
   if (row.dietary_preference)
     out.dietaryPreference = row.dietary_preference as UserProfile["dietaryPreference"];
   if (row.medical_restrictions) out.medicalRestrictions = row.medical_restrictions;
+  if (typeof row.weekly_goal === "number") out.weeklyGoal = clampWeeklyGoal(row.weekly_goal);
   if (row.phone_number) out.phoneNumber = row.phone_number;
   return out;
 }
@@ -114,6 +118,8 @@ export async function pushFitnessProfile(
 ): Promise<SupabaseError | null> {
   const row = fitnessProfileToRow(profile);
   row.user_id = userId; // MUST equal the connected user's id (RLS).
+  // Colonne omise quand aucun objectif n'a été choisi : le serveur garde sa valeur.
+  if (profile.weeklyGoal !== undefined) row.weekly_goal = clampWeeklyGoal(profile.weeklyGoal);
   const { error } = await supabaseRequest("user_fitness_profiles", {
     method: "POST",
     query: "on_conflict=user_id",
@@ -270,4 +276,45 @@ export async function pullStreak(
   });
   if (error) return { data: null, error };
   return { data: typeof data === "number" ? data : 0, error: null };
+}
+
+// ---------------------------------------------------------------------------
+// exercise_sessions — historique des séances (lecture et ajout, RLS : ses lignes)
+// ---------------------------------------------------------------------------
+
+/** Dates des séances d'un exercice, de la plus récente à la plus ancienne. */
+export async function pullExerciseHistory(
+  userId: string,
+  exerciseKey: string,
+  limit: number
+): Promise<{ data: string[] | null; error: SupabaseError | null }> {
+  const { data, error } = await supabaseRequest<{ completed_at: string }[]>("exercise_sessions", {
+    query:
+      `select=completed_at&user_id=eq.${encodeURIComponent(userId)}` +
+      `&exercise_key=eq.${encodeURIComponent(exerciseKey)}` +
+      `&order=completed_at.desc&limit=${clampInt(limit, 1, 200)}`,
+  });
+  if (error) return { data: null, error };
+  return { data: (data ?? []).map((row) => row.completed_at), error: null };
+}
+
+/** user_id et completed_at sont fixés par le serveur. */
+export async function pushExerciseSession(
+  exerciseKey: string,
+  durationMinutes: number,
+  calories: number
+): Promise<SupabaseError | null> {
+  const { error } = await supabaseRequest("exercise_sessions", {
+    method: "POST",
+    prefer: "return=minimal",
+    body: {
+      exercise_key: exerciseKey,
+      duration_minutes: clampInt(durationMinutes, 1, 180),
+      calories: clampInt(calories, 0, 2000),
+    },
+  });
+  if (error) {
+    logger.error("[Sync] pushExerciseSession failed", { status: error.status, code: error.code });
+  }
+  return error;
 }

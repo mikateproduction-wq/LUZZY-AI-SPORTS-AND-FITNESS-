@@ -180,9 +180,17 @@ export const [ProfileProvider, useProfile] = createContextHook(() => {
       const remoteProfile = await pullFitnessProfile(userId);
       if (remoteProfile.data) {
         const savedProfile = await secureStorage.getItem(PROFILE_STORAGE_KEY);
+        const mapped = rowToUserProfile(remoteProfile.data);
         if (!savedProfile) {
-          const mapped = rowToUserProfile(remoteProfile.data);
           setProfile(mapped as UserProfile);
+        } else if (mapped.weeklyGoal !== undefined) {
+          // Objectif choisi sur un autre appareil : repris seulement s'il manque en local.
+          const local = JSON.parse(savedProfile) as UserProfile;
+          if (local.weeklyGoal === undefined) {
+            const merged = { ...local, weeklyGoal: mapped.weeklyGoal };
+            setProfile(merged);
+            await secureStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(merged));
+          }
         }
       }
     } catch (error) {

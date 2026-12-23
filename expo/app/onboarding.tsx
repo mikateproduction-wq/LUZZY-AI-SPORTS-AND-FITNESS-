@@ -12,10 +12,12 @@ import {
   Platform,
   SafeAreaView,
   Animated,
+  Switch,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 
 import { useAuth } from '@/contexts/AuthContext';
+import { useNotifications } from '@/contexts/NotificationContext';
 import { useProfile } from '@/contexts/ProfileContext';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useTheme } from '@/contexts/ThemeContext';
@@ -36,6 +38,7 @@ type PseudoState = 'idle' | 'checking' | 'available' | 'taken' | 'invalid' | 'er
 
 const PSEUDO_DEBOUNCE_MS = 400;
 const NAME_MAX = 60;
+const REMINDER_HOURS = [7, 9, 12, 18, 20] as const;
 const WELCOME_DURATION_MS = 1600;
 
 export default function OnboardingScreen() {
@@ -51,6 +54,9 @@ export default function OnboardingScreen() {
   const [pseudoState, setPseudoState] = useState<PseudoState>('idle');
   const [country, setCountry] = useState<Country | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const { enableReminders } = useNotifications();
+  const [reminderOn, setReminderOn] = useState(false);
+  const [reminderHour, setReminderHour] = useState<number>(18);
   const [countryQuery, setCountryQuery] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [pseudoShake, setPseudoShake] = useState(0);
@@ -168,6 +174,8 @@ export default function OnboardingScreen() {
         setFormError(error.code === '23505' ? t('form.pseudoTaken') : t('form.saveError'));
         return;
       }
+      // La permission n'est demandée qu'après un choix explicite ; un refus ne bloque pas l'inscription.
+      if (reminderOn) await enableReminders(reminderHour, 0);
       setWelcomeVisible(true);
     } catch (err) {
       logger.error('[Onboarding] unexpected failure', err);
@@ -257,6 +265,40 @@ export default function OnboardingScreen() {
               {country ? `${countryFlag(country.code)} ${country.name}` : t('form.countryPlaceholder')}
             </Text>
           </Pressable>
+
+          <View style={styles.reminderRow}>
+            <View style={styles.flex}>
+              <Text style={{ color: theme.colors.text, fontWeight: '600' }}>{t('onboarding.reminderTitle')}</Text>
+              <Text style={[styles.hint, { color: theme.colors.textSecondary }]}>{t('onboarding.reminderHint')}</Text>
+            </View>
+            <Switch
+              value={reminderOn}
+              onValueChange={setReminderOn}
+              accessibilityLabel={t('onboarding.reminderTitle')}
+              trackColor={{ false: theme.colors.border, true: theme.colors.primary }}
+            />
+          </View>
+          {reminderOn && (
+            <View style={styles.hourRow}>
+              {REMINDER_HOURS.map((hour) => (
+                <Pressable
+                  key={hour}
+                  onPress={() => setReminderHour(hour)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: reminderHour === hour }}
+                  style={[
+                    styles.hourChip,
+                    {
+                      borderColor: theme.colors.border,
+                      backgroundColor: reminderHour === hour ? theme.colors.primary : theme.colors.surface,
+                    },
+                  ]}
+                >
+                  <Text style={{ color: reminderHour === hour ? '#FFFFFF' : theme.colors.text }}>{hour}:00</Text>
+                </Pressable>
+              ))}
+            </View>
+          )}
 
           {formError ? <Text style={[styles.error, { color: '#E5484D' }]}>{formError}</Text> : null}
 
@@ -354,6 +396,9 @@ const styles = StyleSheet.create({
     fontSize: 16,
   },
   countryButton: { justifyContent: 'center' },
+  reminderRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 20 },
+  hourRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
+  hourChip: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 10 },
   hintRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6, minHeight: 16 },
   hint: { fontSize: 12, flexShrink: 1 },
   progressWrap: { marginBottom: 4 },

@@ -9,6 +9,7 @@ import { useTheme } from '@/contexts/ThemeContext';
 import { CONTINENTS, getCountry, type Continent } from '@/data/countries';
 import { CONTINENT_KEYS } from '@/constants/i18n';
 import { EmptyState } from '@/components/EmptyState';
+import { FriendsBoard } from '@/components/FriendsBoard';
 import { fetchLeaderboard, type LeaderboardRow, type LeaderboardScope } from '@/lib/supabase';
 import { touchHitSlop } from '@/lib/a11y';
 import { logger } from '@/utils/logger';
@@ -19,6 +20,7 @@ export default function LeaderboardScreen() {
   const { t } = useLanguage();
   const { theme } = useTheme();
 
+  const [tab, setTab] = useState<'friends' | 'global'>('friends');
   const [scope, setScope] = useState<LeaderboardScope>('world');
   const [continent, setContinent] = useState<Continent>('europe');
   const [rows, setRows] = useState<LeaderboardRow[]>([]);
@@ -66,6 +68,27 @@ export default function LeaderboardScreen() {
         <Text style={[styles.title, { color: theme.colors.text }]} accessibilityRole="header">{t('leaderboard.title')}</Text>
       </View>
 
+      <View style={styles.chips}>
+        {(['friends', 'global'] as const).map((key) => (
+          <Pressable
+            key={key}
+            style={chip(tab === key)}
+            onPress={() => setTab(key)}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: tab === key }}
+            hitSlop={touchHitSlop(34)}
+          >
+            <Text style={{ color: tab === key ? '#FFFFFF' : theme.colors.text }}>
+              {t(key === 'friends' ? 'leaderboard.tabFriends' : 'leaderboard.world')}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+
+      {tab !== 'global' ? (
+        <FriendsBoard />
+      ) : (
+        <>
       <View style={styles.chips}>
         <Pressable
           style={chip(scope === 'world')}
@@ -153,6 +176,8 @@ export default function LeaderboardScreen() {
             </View>
           )}
         />
+      )}
+        </>
       )}
     </SafeAreaView>
   );

@@ -22,17 +22,14 @@ import { useTheme } from '@/contexts/ThemeContext';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useDialog } from '@/components/DialogProvider';
 import { touchHitSlop } from '@/lib/a11y';
-import { useNotifications, NotifFrequency } from '@/contexts/NotificationContext';
-import { useProfile } from '@/contexts/ProfileContext';
+import { useNotifications } from '@/contexts/NotificationContext';
 import { useAuth } from '@/contexts/AuthContext';
-import { logger } from '@/utils/logger';
 
 export default function SettingsScreen() {
   const { theme, changeTheme, availableThemes, themeOpacity } = useTheme();
   const { language, changeLanguage, availableLanguages, t } = useLanguage();
   const { showError } = useDialog();
-  const { prefs, toggleEnabled, updateFrequency, updateTime, getDefaultFrequency } = useNotifications();
-  const { profile } = useProfile();
+  const { prefs, toggleEnabled, updateTime } = useNotifications();
   const { user } = useAuth();
   const router = useRouter();
 
@@ -64,19 +61,6 @@ export default function SettingsScreen() {
       void showError(t('settings.notifSaved'), t('settings.notifications'));
     }
   };
-
-  const handleFrequencyChange = async (freq: NotifFrequency) => {
-    await updateFrequency(freq);
-    logger.log('[Settings] notification frequency changed', { freq });
-  };
-
-  const frequencyOptions: { key: NotifFrequency; label: string }[] = [
-    { key: 'daily', label: t('settings.notifFreqDaily') },
-    { key: 'every3days', label: t('settings.notifFreqEvery3Days') },
-    { key: 'weekly', label: t('settings.notifFreqWeekly') },
-  ];
-
-  const defaultFreq = getDefaultFrequency(profile?.fitnessLevel);
 
   const formatTime = (h: number, m: number) => {
     return `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`;
@@ -313,48 +297,6 @@ export default function SettingsScreen() {
           {notifExpanded && (
             <View style={styles.notifExpandedContent}>
               <Text style={[styles.notifSubLabel, { color: theme.colors.text }]}>
-                {t('settings.notifFrequency')}
-              </Text>
-              <View style={styles.frequencyGrid}>
-                {frequencyOptions.map((opt) => {
-                  const isActive = prefs.frequency === opt.key;
-                  const isDefault = defaultFreq === opt.key;
-                  return (
-                    <TouchableOpacity
-                      key={opt.key}
-                      style={[
-                        styles.frequencyChip,
-                        {
-                          backgroundColor: isActive ? theme.colors.primary : theme.colors.surface,
-                          borderColor: isActive ? theme.colors.primary : theme.colors.border,
-                        },
-                      ]}
-                      onPress={() => handleFrequencyChange(opt.key)}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: isActive }}
-                      hitSlop={touchHitSlop(40)}
-                    >
-                      <Text
-                        style={[
-                          styles.frequencyChipText,
-                          { color: isActive ? '#FFFFFF' : theme.colors.text },
-                        ]}
-                      >
-                        {opt.label}
-                      </Text>
-                      {isDefault && !isActive && (
-                        <View style={[styles.defaultBadge, { backgroundColor: theme.colors.primary + '20' }]}>
-                          <Text style={[styles.defaultBadgeText, { color: theme.colors.primary }]}>
-                            auto
-                          </Text>
-                        </View>
-                      )}
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-
-              <Text style={[styles.notifSubLabel, { color: theme.colors.text, marginTop: 16 }]}>
                 {t('settings.notifTimeLabel')}
               </Text>
 
@@ -607,32 +549,6 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '600' as const,
     marginBottom: 10,
-  },
-  frequencyGrid: {
-    gap: 8,
-  },
-  frequencyChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    borderRadius: 12,
-    borderWidth: 1,
-    gap: 8,
-  },
-  frequencyChipText: {
-    fontSize: 14,
-    fontWeight: '600' as const,
-  },
-  defaultBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 6,
-  },
-  defaultBadgeText: {
-    fontSize: 11,
-    fontWeight: '700' as const,
   },
   timePickerWeb: {
     padding: 16,
