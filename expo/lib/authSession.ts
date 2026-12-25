@@ -16,6 +16,7 @@ import { secureStorage } from '@/utils/secureStorage';
 import { logger } from '@/utils/logger';
 import { isJwtShape } from '@/utils/validation';
 import { secureFetch } from '@/lib/network';
+import { isBannedError, notifyAccountBanned, parseAuthParams } from '@/lib/authErrors';
 
 const SUPABASE_URL = process.env.EXPO_PUBLIC_SUPABASE_URL!;
 const SUPABASE_ANON_KEY = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY!;
@@ -33,7 +34,7 @@ export const AUTH_CALLBACK_PATH = 'auth-callback';
 
 export type SignInResult =
   | { ok: true }
-  | { ok: false; reason: 'cancelled' | 'invalid' | 'provider_error' };
+  | { ok: false; reason: 'cancelled' | 'invalid' | 'provider_error' | 'banned' };
 
 interface StoredSession {
   accessToken: string;
@@ -88,24 +89,12 @@ async function readSession(): Promise<StoredSession | null> {
   return { accessToken, refreshToken, expiresAt };
 }
 
-/** Lit les paires clé=valeur du fragment d'URL (#a=b&c=d) sans dépendre d'URLSearchParams. */
-function parseFragment(url: string): Record<string, string> {
-  const hashIndex = url.indexOf('#');
-  if (hashIndex === -1) return {};
-  const out: Record<string, string> = {};
-  for (const pair of url.slice(hashIndex + 1).split('&')) {
-    const eq = pair.indexOf('=');
-    if (eq <= 0) continue;
-    const key = decodeURIComponent(pair.slice(0, eq));
-    const value = decodeURIComponent(pair.slice(eq + 1).replace(/\+/g, ' '));
-    out[key] = value;
-  }
-  return out;
-}
-
 /** Valide le fragment renvoyé par Supabase (#access_token=...&refresh_token=...) et l'enregistre. */
 export async function storeSessionFromUrl(url: string): Promise<SignInResult> {
-  const params = parseFragment(url);
+  const params = parseAuthParams(url);
+  if (isBannedError(params.error_code, params.error_description, params.error)) {
+    return { ok: false, reason: 'banned' };
+  }
   if (params.error) {
     logger.error('[Auth] Supabase callback error', { error: params.error });
     return { ok: false, reason: 'provider_error' };
@@ -165,9 +154,12 @@ async function requestRefresh(refreshToken: string): Promise<string | null> {
 
   if (!response.ok) {
     // 400/401 : session révoquée ou expirée. Les autres erreurs (réseau, 5xx) gardent la session.
-    if (response.status === 400 || response.status === 401) {
+    // Un compte banni reçoit `user_banned` : la session est effacée et l'application est prévenue.
+    const banned = isBannedError(await response.text().catch(() => ''));
+    if (banned || response.status === 400 || response.status === 401) {
       await clearSession();
     }
+    if (banned) notifyAccountBanned();
     return null;
   }
 

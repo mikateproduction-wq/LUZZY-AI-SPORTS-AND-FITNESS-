@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 
 import {
   applyRawReading,
+  applyRecordedTotal,
   beginSession,
   emptyTally,
   localDateKey,
@@ -58,6 +59,31 @@ describe('référence de départ (iOS, depuis minuit)', () => {
   test('une référence invalide est ignorée', () => {
     expect(beginSession(emptyTally(DAY), DAY, -5).steps).toBe(0);
     expect(beginSession(emptyTally(DAY), DAY, Number.NaN).steps).toBe(0);
+  });
+});
+
+describe('total enregistré par le système', () => {
+  test('les pas marchés application fermée sont ajoutés', () => {
+    const tally = applyRecordedTotal({ date: DAY, steps: 300, lastRaw: 40 }, 5200, DAY);
+    expect(tally).toEqual({ date: DAY, steps: 5200, lastRaw: 40 });
+  });
+
+  test('pas de double comptage avec la lecture en direct', () => {
+    let tally = applyRecordedTotal(beginSession(emptyTally(DAY), DAY, null), 1000, DAY);
+    tally = applyRawReading(tally, 30, DAY);
+    tally = applyRecordedTotal(tally, 1030, DAY);
+    expect(tally.steps).toBe(1030);
+  });
+
+  test('un total inférieur ou invalide ne change rien', () => {
+    const tally = { date: DAY, steps: 800, lastRaw: 0 };
+    expect(applyRecordedTotal(tally, 500, DAY)).toBe(tally);
+    expect(applyRecordedTotal(tally, Number.NaN, DAY)).toBe(tally);
+  });
+
+  test('au changement de jour, seul le total du nouveau jour compte', () => {
+    const tally = applyRecordedTotal({ date: DAY, steps: 9000, lastRaw: 50 }, 15, NEXT_DAY);
+    expect(tally).toEqual({ date: NEXT_DAY, steps: 15, lastRaw: 0 });
   });
 });
 

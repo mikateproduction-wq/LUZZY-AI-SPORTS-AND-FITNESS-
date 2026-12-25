@@ -14,7 +14,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import { User as UserIcon, Save, Edit, Camera, Trophy, Shield, Star, Diamond, Settings } from 'lucide-react-native';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 
 import { SocialLinks } from '@/components/SocialLinks';
 import { useProfile } from '@/contexts/ProfileContext';
@@ -30,6 +30,7 @@ import { logger } from '@/utils/logger';
 import { clampInt, sanitizeText } from '@/utils/validation';
 import { AnimatedNumber } from '@/components/AnimatedNumber';
 import { BounceOnChange } from '@/components/BounceOnChange';
+import { useReduceMotion } from '@/hooks/useReduceMotion';
 
 const RANK_COLORS: Record<Rank, { bg: string; accent: string; glow: string }> = {
   bronze: { bg: '#CD7F32', accent: '#8B5A2B', glow: '#CD7F3240' },
@@ -45,8 +46,37 @@ const RANK_ICONS: Record<Rank, React.ComponentType<{ color: string; size: number
   diamond: Diamond,
 };
 
+interface SelectOptionProps {
+  label: string;
+  isSelected: boolean;
+  disabled: boolean;
+  onPress: () => void;
+}
+
+function SelectOption({ label, isSelected, disabled, onPress }: SelectOptionProps) {
+  const { theme } = useTheme();
+  return (
+    <TouchableOpacity
+      style={[
+        styles.optionButton,
+        {
+          backgroundColor: isSelected ? theme.colors.primary : theme.colors.surface,
+          borderColor: isSelected ? theme.colors.primary : theme.colors.border,
+        },
+      ]}
+      onPress={onPress}
+      disabled={disabled}
+      hitSlop={touchHitSlop(44)}
+      accessibilityRole="button"
+      accessibilityState={{ selected: isSelected, disabled }}
+    >
+      <Text style={[styles.optionText, { color: isSelected ? '#FFFFFF' : theme.colors.text }]}>{label}</Text>
+    </TouchableOpacity>
+  );
+}
+
 export default function ProfileScreen() {
-  const { theme, themeOpacity } = useTheme();
+  const { theme } = useTheme();
   const { profile, updateProfile, xp, rankInfo } = useProfile();
   const { t } = useLanguage();
   const { showError } = useDialog();
@@ -70,33 +100,56 @@ export default function ProfileScreen() {
     profile?.medicalRestrictions || ''
   );
 
+  const reduceMotion = useReduceMotion();
   const [rankProgressAnim] = useState(() => new Animated.Value(0));
   const [rankGlowAnim] = useState(() => new Animated.Value(0));
 
+  // L'écran est monté dès l'ouverture de l'app : le formulaire suit le profil quand il arrive
+  // (stockage local, puis serveur), sans écraser une modification en cours.
+  const [seenProfile, setSeenProfile] = useState(profile);
+  if (profile !== seenProfile) {
+    setSeenProfile(profile);
+    if (profile && (!seenProfile || !isEditing)) {
+      setAge(profile.age?.toString() || '');
+      setHeight(profile.height?.toString() || '');
+      setWeight(profile.weight?.toString() || '');
+      setGender(profile.gender || 'male');
+      setFitnessLevel(profile.fitnessLevel || 'beginner');
+      setFitnessGoal(profile.fitnessGoal || 'general_health');
+      setActivityLevel(profile.activityLevel || 'sedentary');
+      setMedicalRestrictions(profile.medicalRestrictions || '');
+      setIsEditing(false);
+    }
+  }
+
   useEffect(() => {
-    Animated.timing(rankProgressAnim, {
+    if (reduceMotion) {
+      rankProgressAnim.setValue(rankInfo.progress);
+      return;
+    }
+    const animation = Animated.timing(rankProgressAnim, {
       toValue: rankInfo.progress,
       duration: 1200,
       useNativeDriver: false,
-    }).start();
-  }, [rankInfo.progress, rankProgressAnim]);
+    });
+    animation.start();
+    return () => animation.stop();
+  }, [rankInfo.progress, rankProgressAnim, reduceMotion]);
 
-  useEffect(() => {
-    Animated.loop(
-      Animated.sequence([
-        Animated.timing(rankGlowAnim, {
-          toValue: 1,
-          duration: 2000,
-          useNativeDriver: false,
-        }),
-        Animated.timing(rankGlowAnim, {
-          toValue: 0,
-          duration: 2000,
-          useNativeDriver: false,
-        }),
-      ])
-    ).start();
-  }, [rankGlowAnim]);
+  // Le halo ne tourne que lorsque l'écran est affiché, sur le fil natif.
+  useFocusEffect(
+    useCallback(() => {
+      if (reduceMotion) return;
+      const loop = Animated.loop(
+        Animated.sequence([
+          Animated.timing(rankGlowAnim, { toValue: 1, duration: 2000, useNativeDriver: true }),
+          Animated.timing(rankGlowAnim, { toValue: 0, duration: 2000, useNativeDriver: true }),
+        ])
+      );
+      loop.start();
+      return () => loop.stop();
+    }, [rankGlowAnim, reduceMotion])
+  );
 
   const rankColors = RANK_COLORS[rankInfo.rank];
   const RankIcon = RANK_ICONS[rankInfo.rank];
@@ -292,45 +345,8 @@ export default function ProfileScreen() {
     void showError(t('profile.successMessage'), t('profile.successTitle'));
   };
 
-  const SelectOption = ({
-    label,
-    isSelected,
-    onPress,
-  }: {
-    label: string;
-    value: string;
-    isSelected: boolean;
-    onPress: () => void;
-  }) => (
-    <TouchableOpacity
-      style={[
-        styles.optionButton,
-        {
-          backgroundColor: isSelected ? theme.colors.primary : theme.colors.surface,
-          borderColor: isSelected ? theme.colors.primary : theme.colors.border,
-        },
-      ]}
-      onPress={onPress}
-      disabled={!isEditing}
-      hitSlop={touchHitSlop(44)}
-      accessibilityRole="button"
-      accessibilityState={{ selected: isSelected, disabled: !isEditing }}
-    >
-      <Text
-        style={[
-          styles.optionText,
-          {
-            color: isSelected ? '#FFFFFF' : theme.colors.text,
-          },
-        ]}
-      >
-        {label}
-      </Text>
-    </TouchableOpacity>
-  );
-
   return (
-    <Animated.View style={{ flex: 1, opacity: themeOpacity }}>
+    <View style={{ flex: 1 }}>
       <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]} edges={['top']}>
       <View style={styles.header}>
         <View style={styles.headerText}>
@@ -567,19 +583,19 @@ export default function ProfileScreen() {
             <View style={styles.optionsRow}>
               <SelectOption
                 label={t('profile.gender.male')}
-                value="male"
+                disabled={!isEditing}
                 isSelected={gender === 'male'}
                 onPress={() => setGender('male')}
               />
               <SelectOption
                 label={t('profile.gender.female')}
-                value="female"
+                disabled={!isEditing}
                 isSelected={gender === 'female'}
                 onPress={() => setGender('female')}
               />
               <SelectOption
                 label={t('profile.gender.other')}
-                value="other"
+                disabled={!isEditing}
                 isSelected={gender === 'other'}
                 onPress={() => setGender('other')}
               />
@@ -591,19 +607,19 @@ export default function ProfileScreen() {
             <View style={styles.optionsColumn}>
               <SelectOption
                 label={t('profile.fitnessLevel.beginner')}
-                value="beginner"
+                disabled={!isEditing}
                 isSelected={fitnessLevel === 'beginner'}
                 onPress={() => setFitnessLevel('beginner')}
               />
               <SelectOption
                 label={t('profile.fitnessLevel.intermediate')}
-                value="intermediate"
+                disabled={!isEditing}
                 isSelected={fitnessLevel === 'intermediate'}
                 onPress={() => setFitnessLevel('intermediate')}
               />
               <SelectOption
                 label={t('profile.fitnessLevel.expert')}
-                value="expert"
+                disabled={!isEditing}
                 isSelected={fitnessLevel === 'expert'}
                 onPress={() => setFitnessLevel('expert')}
               />
@@ -615,31 +631,31 @@ export default function ProfileScreen() {
             <View style={styles.optionsColumn}>
               <SelectOption
                 label={t('profile.fitnessGoal.weightLoss')}
-                value="weight_loss"
+                disabled={!isEditing}
                 isSelected={fitnessGoal === 'weight_loss'}
                 onPress={() => setFitnessGoal('weight_loss')}
               />
               <SelectOption
                 label={t('profile.fitnessGoal.muscleGain')}
-                value="muscle_gain"
+                disabled={!isEditing}
                 isSelected={fitnessGoal === 'muscle_gain'}
                 onPress={() => setFitnessGoal('muscle_gain')}
               />
               <SelectOption
                 label={t('profile.fitnessGoal.endurance')}
-                value="endurance"
+                disabled={!isEditing}
                 isSelected={fitnessGoal === 'endurance'}
                 onPress={() => setFitnessGoal('endurance')}
               />
               <SelectOption
                 label={t('profile.fitnessGoal.flexibility')}
-                value="flexibility"
+                disabled={!isEditing}
                 isSelected={fitnessGoal === 'flexibility'}
                 onPress={() => setFitnessGoal('flexibility')}
               />
               <SelectOption
                 label={t('profile.fitnessGoal.generalHealth')}
-                value="general_health"
+                disabled={!isEditing}
                 isSelected={fitnessGoal === 'general_health'}
                 onPress={() => setFitnessGoal('general_health')}
               />
@@ -651,31 +667,31 @@ export default function ProfileScreen() {
             <View style={styles.optionsColumn}>
               <SelectOption
                 label={t('profile.activityLevel.sedentary')}
-                value="sedentary"
+                disabled={!isEditing}
                 isSelected={activityLevel === 'sedentary'}
                 onPress={() => setActivityLevel('sedentary')}
               />
               <SelectOption
                 label={t('profile.activityLevel.lightlyActive')}
-                value="lightly_active"
+                disabled={!isEditing}
                 isSelected={activityLevel === 'lightly_active'}
                 onPress={() => setActivityLevel('lightly_active')}
               />
               <SelectOption
                 label={t('profile.activityLevel.moderatelyActive')}
-                value="moderately_active"
+                disabled={!isEditing}
                 isSelected={activityLevel === 'moderately_active'}
                 onPress={() => setActivityLevel('moderately_active')}
               />
               <SelectOption
                 label={t('profile.activityLevel.veryActive')}
-                value="very_active"
+                disabled={!isEditing}
                 isSelected={activityLevel === 'very_active'}
                 onPress={() => setActivityLevel('very_active')}
               />
               <SelectOption
                 label={t('profile.activityLevel.extremelyActive')}
-                value="extremely_active"
+                disabled={!isEditing}
                 isSelected={activityLevel === 'extremely_active'}
                 onPress={() => setActivityLevel('extremely_active')}
               />
@@ -725,7 +741,7 @@ export default function ProfileScreen() {
       </ScrollView>
 
       </SafeAreaView>
-    </Animated.View>
+    </View>
   );
 }
 

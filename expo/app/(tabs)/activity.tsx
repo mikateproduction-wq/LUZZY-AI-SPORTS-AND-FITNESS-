@@ -54,8 +54,56 @@ const CHART_BUTTON_GAP = 10;
 const CHART_STEP = CHART_BUTTON_SIZE + CHART_BUTTON_GAP;
 const CHART_SWITCH_MS = 220;
 
+interface SegButtonProps {
+  id: Range;
+  label: string;
+  selected: boolean;
+  onSelect: (id: Range) => void;
+}
+
+function SegButton({ id, label, selected, onSelect }: SegButtonProps) {
+  const { theme } = useTheme();
+  return (
+    <TouchableOpacity
+      style={[styles.segButton, { backgroundColor: selected ? theme.colors.primary : theme.colors.surface }]}
+      onPress={() => onSelect(id)}
+      accessibilityState={{ selected }}
+      hitSlop={touchHitSlop(40)}
+      testID={`activity.range.${id}`}
+      accessibilityRole="button"
+    >
+      <Text style={[styles.segText, { color: selected ? '#FFFFFF' : theme.colors.text }]}>{label}</Text>
+    </TouchableOpacity>
+  );
+}
+
+interface StatCardProps {
+  title: string;
+  value: number;
+  subtitle: string;
+  icon: React.ComponentType<{ color: string; size: number }>;
+  accent: string;
+  testID: string;
+}
+
+function StatCard({ title, value, subtitle, icon: Icon, accent, testID }: StatCardProps) {
+  const { theme } = useTheme();
+  return (
+    <View style={[styles.statCard, { backgroundColor: theme.colors.surface }]} testID={testID}>
+      <View style={styles.statTop}>
+        <View style={[styles.statIconWrap, { backgroundColor: accent + '20' }]}>
+          <Icon color={accent} size={20} />
+        </View>
+        <Text style={[styles.statTitle, { color: theme.colors.textSecondary }]}>{title}</Text>
+      </View>
+      <AnimatedNumber value={value} style={[styles.statValue, { color: theme.colors.text }]} />
+      <Text style={[styles.statSubtitle, { color: theme.colors.textSecondary }]}>{subtitle}</Text>
+    </View>
+  );
+}
+
 export default function ActivityScreen() {
-  const { theme, themeOpacity } = useTheme();
+  const { theme } = useTheme();
   const { t } = useLanguage();
   const { today, week, month, isLoading, resetToday, refresh } = useActivity();
   const router = useRouter();
@@ -79,12 +127,18 @@ export default function ActivityScreen() {
   const stepProgress = Math.min(totalSteps / DAILY_STEP_GOAL, 1);
 
   useEffect(() => {
-    Animated.timing(stepProgressAnim, {
+    if (reduceMotion) {
+      stepProgressAnim.setValue(stepProgress);
+      return;
+    }
+    const animation = Animated.timing(stepProgressAnim, {
       toValue: stepProgress,
       duration: 800,
       useNativeDriver: false,
-    }).start();
-  }, [stepProgress, stepProgressAnim]);
+    });
+    animation.start();
+    return () => animation.stop();
+  }, [reduceMotion, stepProgress, stepProgressAnim]);
 
   useEffect(() => {
     const target = CHART_TYPES.indexOf(chartType);
@@ -236,58 +290,6 @@ export default function ActivityScreen() {
     outputRange: ['0%', '100%'],
   });
 
-  const SegButton = ({ id, label }: { id: Range; label: string }) => {
-    const selected = range === id;
-    return (
-      <TouchableOpacity
-        style={[
-          styles.segButton,
-          {
-            backgroundColor: selected ? theme.colors.primary : theme.colors.surface,
-          },
-        ]}
-        onPress={() => setRange(id)}
-        accessibilityState={{ selected: selected }}
-        hitSlop={touchHitSlop(40)}
-        testID={`activity.range.${id}`}
-        accessibilityRole="button"
-      >
-        <Text style={[styles.segText, { color: selected ? '#FFFFFF' : theme.colors.text }]}>{label}</Text>
-      </TouchableOpacity>
-    );
-  };
-
-  const StatCard = ({
-    title,
-    value,
-    subtitle,
-    icon: Icon,
-    accent,
-    testID,
-  }: {
-    title: string;
-    value: number | string;
-    subtitle: string;
-    icon: React.ComponentType<{ color: string; size: number }>;
-    accent: string;
-    testID: string;
-  }) => (
-    <View style={[styles.statCard, { backgroundColor: theme.colors.surface }]} testID={testID}>
-      <View style={styles.statTop}>
-        <View style={[styles.statIconWrap, { backgroundColor: accent + '20' }]}>
-          <Icon color={accent} size={20} />
-        </View>
-        <Text style={[styles.statTitle, { color: theme.colors.textSecondary }]}>{title}</Text>
-      </View>
-      {typeof value === 'number' ? (
-        <AnimatedNumber value={value} style={[styles.statValue, { color: theme.colors.text }]} />
-      ) : (
-        <Text style={[styles.statValue, { color: theme.colors.text }]}>{value}</Text>
-      )}
-      <Text style={[styles.statSubtitle, { color: theme.colors.textSecondary }]}>{subtitle}</Text>
-    </View>
-  );
-
   const renderPedometerCard = () => {
     if (Platform.OS === 'web') {
       return (
@@ -399,7 +401,7 @@ export default function ActivityScreen() {
   };
 
   return (
-    <Animated.View style={{ flex: 1, opacity: themeOpacity }}>
+    <View style={{ flex: 1 }}>
       <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]} edges={['top']}>
       <View style={styles.header}>
         <View style={styles.headerText}>
@@ -446,9 +448,9 @@ export default function ActivityScreen() {
       </View>
 
       <View style={[styles.segment, { backgroundColor: theme.colors.surface }]}>
-        <SegButton id="today" label={t('activity.today')} />
-        <SegButton id="week" label={t('activity.week')} />
-        <SegButton id="month" label={t('activity.month')} />
+        <SegButton id="today" label={t('activity.today')} selected={range === 'today'} onSelect={setRange} />
+        <SegButton id="week" label={t('activity.week')} selected={range === 'week'} onSelect={setRange} />
+        <SegButton id="month" label={t('activity.month')} selected={range === 'month'} onSelect={setRange} />
       </View>
 
       <View style={styles.chartTypeSelector}>
@@ -598,7 +600,7 @@ export default function ActivityScreen() {
           />
           <StatCard
             title={t('activity.steps')}
-            value={totalSteps.toLocaleString()}
+            value={totalSteps}
             subtitle={`${stepsToKm(totalSteps)} km`}
             icon={Footprints}
             accent="#4ECDC4"
@@ -735,7 +737,7 @@ export default function ActivityScreen() {
         ) : null}
       </ScrollView>
       </SafeAreaView>
-    </Animated.View>
+    </View>
   );
 }
 

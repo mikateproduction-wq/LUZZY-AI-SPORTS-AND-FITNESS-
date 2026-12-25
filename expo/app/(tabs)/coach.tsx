@@ -8,7 +8,6 @@ import {
   FlatList,
   KeyboardAvoidingView,
   Platform,
-  Animated,
   Image,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -102,7 +101,7 @@ async function getSafeImageBase64(asset: ImagePicker.ImagePickerAsset): Promise<
 }
 
 export default function CoachScreen() {
-  const { theme, themeOpacity } = useTheme();
+  const { theme } = useTheme();
   const { profile: accountProfile } = useAuth();
   const firstName = accountProfile?.first_name ?? "";
   const { t, language, languageLabel } = useLanguage();
@@ -248,6 +247,14 @@ export default function CoachScreen() {
       listRef.current?.scrollToEnd({ animated: true });
     });
   }, []);
+
+  const lastItemId = chatItems[chatItems.length - 1]?.id;
+  const scrolledItemId = useRef<string | undefined>(lastItemId);
+  const handleContentSizeChange = useCallback(() => {
+    if (scrolledItemId.current === lastItemId) return;
+    scrolledItemId.current = lastItemId;
+    scrollToEnd();
+  }, [lastItemId, scrollToEnd]);
 
   const requestAiConsent = useCallback((): Promise<boolean> => {
     if (aiConsentAccepted) return Promise.resolve(true);
@@ -451,7 +458,7 @@ export default function CoachScreen() {
   const keyExtractor = useCallback((item: ChatItem) => item.id, []);
 
   return (
-    <Animated.View style={{ flex: 1, opacity: themeOpacity }}>
+    <View style={{ flex: 1 }}>
       <SafeAreaView
         style={[styles.container, { backgroundColor: theme.colors.background }]}
         edges={["top"]}
@@ -480,7 +487,7 @@ export default function CoachScreen() {
         keyExtractor={keyExtractor}
         contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}
-        onContentSizeChange={scrollToEnd}
+        onContentSizeChange={handleContentSizeChange}
         testID="coach.list"
       />
 
@@ -601,7 +608,7 @@ export default function CoachScreen() {
         </View>
       </KeyboardAvoidingView>
       </SafeAreaView>
-    </Animated.View>
+    </View>
   );
 }
 

@@ -6,6 +6,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useTheme } from '@/contexts/ThemeContext';
 import { storeSessionFromUrl } from '@/lib/authSession';
+import { notifyAccountBanned } from '@/lib/authErrors';
 import { logger } from '@/utils/logger';
 
 /**
@@ -24,13 +25,17 @@ export default function AuthCallbackScreen() {
     (async () => {
       let destination: '/(tabs)' | '/onboarding' | '/auth' = '/auth';
       try {
-        if (Platform.OS === 'web' && typeof window !== 'undefined' && window.location.hash) {
+        if (Platform.OS === 'web' && typeof window !== 'undefined' && (window.location.hash || window.location.search)) {
           const result = await storeSessionFromUrl(window.location.href);
           if (!result.ok) {
             logger.error('[Auth] web callback rejected', { reason: result.reason });
           }
           // Nettoie les jetons de l'historique du navigateur.
           window.history.replaceState(null, '', window.location.pathname);
+          if (!result.ok && result.reason === 'banned') {
+            notifyAccountBanned();
+            return;
+          }
         }
         const { ok, profile } = await refreshProfile();
         // Sans profil en base (ou chargement impossible) : onboarding, jamais l'Accueil directement.

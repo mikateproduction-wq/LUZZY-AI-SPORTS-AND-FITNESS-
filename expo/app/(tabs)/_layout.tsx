@@ -1,15 +1,31 @@
 import { Tabs, useRouter } from "expo-router";
 import { Home, Dumbbell, Activity, Sparkles, User } from "lucide-react-native";
-import React, { useEffect } from "react";
+import React, { type ComponentProps, useEffect } from "react";
+import { Easing } from "react-native";
 
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { useReduceMotion } from "@/hooks/useReduceMotion";
+import { TAB_CROSS_FADE, TAB_CROSS_FADE_MS } from "@/lib/navigationTheme";
+
+type BottomTabNavigationOptions = Exclude<ComponentProps<typeof Tabs>["screenOptions"], ((...args: never[]) => unknown) | undefined>;
+
+/** Fondu où l'un des deux onglets reste toujours opaque : le fond n'apparaît jamais entre les deux. */
+const tabCrossFade: BottomTabNavigationOptions['sceneStyleInterpolator'] = ({ current }) => ({
+  sceneStyle: { opacity: current.progress.interpolate(TAB_CROSS_FADE) },
+});
+
+const TAB_TRANSITION: BottomTabNavigationOptions['transitionSpec'] = {
+  animation: 'timing',
+  config: { duration: TAB_CROSS_FADE_MS, easing: Easing.inOut(Easing.ease) },
+};
 
 export default function TabLayout() {
   const { theme } = useTheme();
   const { t } = useLanguage();
   const router = useRouter();
+  const reduceMotion = useReduceMotion();
   const { user, profile, isLoading, error } = useAuth();
 
   // Garde réactive : une session sans profil en base ne peut jamais atteindre l'application.
@@ -32,7 +48,12 @@ export default function TabLayout() {
           borderTopColor: theme.colors.border,
         },
         headerShown: false,
-        animation: 'fade',
+        // Onglets montés d'avance : aucun écran vide à la première visite.
+        lazy: false,
+        animation: reduceMotion ? 'none' : 'fade',
+        transitionSpec: TAB_TRANSITION,
+        sceneStyleInterpolator: tabCrossFade,
+        sceneStyle: { backgroundColor: theme.colors.background },
       }}
     >
       <Tabs.Screen
@@ -48,10 +69,6 @@ export default function TabLayout() {
           title: t("tabs.exercises"),
           tabBarIcon: ({ color, size }) => <Dumbbell color={color} size={size} />,
         }}
-      />
-      <Tabs.Screen
-        name="timer"
-        options={{ href: null }}
       />
       <Tabs.Screen
         name="coach"

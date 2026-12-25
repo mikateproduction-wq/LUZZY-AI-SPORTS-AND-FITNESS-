@@ -5,6 +5,8 @@ import {
   StyleSheet,
   TouchableOpacity,
   Animated,
+  type StyleProp,
+  type TextStyle,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -18,6 +20,7 @@ import { formatClock, minutesToFlush, remainingMs } from '@/lib/timer';
 import { useResponsive } from '@/hooks/useResponsive';
 import { clamp } from '@/lib/responsive';
 import { touchHitSlop } from '@/lib/a11y';
+import { useReduceMotion } from '@/hooks/useReduceMotion';
 
 type Mode = 'stopwatch' | 'timer';
 
@@ -26,8 +29,71 @@ const TICK_MS = 50;
 const TIMER_DISPLAY_HORIZONTAL_PADDING = 20;
 const TIMER_CIRCLE_BASE_SIZE = 280;
 
+const PRESETS = [
+  { seconds: 30, label: '30s' },
+  { seconds: 60, label: '1m' },
+  { seconds: 180, label: '3m' },
+  { seconds: 300, label: '5m' },
+  { seconds: 600, label: '10m' },
+  { seconds: 900, label: '15m' },
+] as const;
+
+interface TimerPresetProps {
+  seconds: number;
+  label: string;
+  selected: boolean;
+  onSelect: (seconds: number) => void;
+}
+
+function TimerPreset({ seconds, label, selected, onSelect }: TimerPresetProps) {
+  const { theme } = useTheme();
+  return (
+    <TouchableOpacity
+      style={[
+        styles.presetButton,
+        {
+          backgroundColor: theme.colors.surface,
+          borderColor: selected ? theme.colors.primary : 'transparent',
+        },
+      ]}
+      onPress={() => onSelect(seconds)}
+      accessibilityRole="button"
+      accessibilityState={{ selected }}
+      hitSlop={touchHitSlop(40)}
+    >
+      <Text style={[styles.presetLabel, { color: selected ? theme.colors.primary : theme.colors.text }]}>
+        {label}
+      </Text>
+    </TouchableOpacity>
+  );
+}
+
+interface ClockTextProps {
+  mode: Mode;
+  /** Instant de départ, ou null à l'arrêt. */
+  startedAt: number | null;
+  /** Temps déjà écoulé avant ce départ. */
+  baseMs: number;
+  durationMs: number;
+  style: StyleProp<TextStyle>;
+}
+
+/** Affichage du temps. Seul ce texte est redessiné à chaque battement, pas l'écran. */
+function ClockText({ mode, startedAt, baseMs, durationMs, style }: ClockTextProps) {
+  const [now, setNow] = useState<number>(() => Date.now());
+
+  useEffect(() => {
+    if (startedAt === null) return;
+    const id = setInterval(() => setNow(Date.now()), TICK_MS);
+    return () => clearInterval(id);
+  }, [startedAt]);
+
+  const elapsed = startedAt === null ? baseMs : baseMs + Math.max(0, now - startedAt);
+  return <Text style={style}>{formatClock(mode === 'stopwatch' ? elapsed : remainingMs(durationMs, elapsed))}</Text>;
+}
+
 export default function TimerScreen() {
-  const { theme, themeOpacity } = useTheme();
+  const { theme } = useTheme();
   const layout = useResponsive();
   const circleMax = layout.breakpoint === 'compact' ? TIMER_CIRCLE_BASE_SIZE : 360;
   const circleSize = Math.round(
@@ -45,27 +111,21 @@ export default function TimerScreen() {
   const router = useRouter();
   const { addExerciseMinutes } = useActivity();
   const [mode, setMode] = useState<Mode>('stopwatch');
-  const [isRunning, setIsRunning] = useState<boolean>(false);
   const [timerDuration, setTimerDuration] = useState<number>(60);
   const [baseMs, setBaseMs] = useState<number>(0);
-  const [now, setNow] = useState<number>(() => Date.now());
-  const startedAtRef = useRef<number | null>(null);
+  const [startedAt, setStartedAt] = useState<number | null>(null);
+  const isRunning = startedAt !== null;
+  const reduceMotion = useReduceMotion();
   const loggedMsRef = useRef<number>(0);
-  const pulseAnim = useRef(new Animated.Value(1)).current;
+  const [pulseAnim] = useState(() => new Animated.Value(1));
   const pulseLoopRef = useRef<Animated.CompositeAnimation | null>(null);
 
   const durationMs = useMemo(() => timerDuration * 1000, [timerDuration]);
 
   const elapsedAt = useCallback(
-    (atMs: number): number => {
-      if (!isRunning || startedAtRef.current === null) return baseMs;
-      return baseMs + (atMs - startedAtRef.current);
-    },
-    [baseMs, isRunning]
+    (atMs: number): number => (startedAt === null ? baseMs : baseMs + (atMs - startedAt)),
+    [baseMs, startedAt]
   );
-
-  const liveElapsed = elapsedAt(now);
-  const displayMs = mode === 'stopwatch' ? liveElapsed : remainingMs(durationMs, liveElapsed);
 
   const flushToActivity = useCallback(
     (elapsedMs: number) => {
@@ -85,6 +145,7 @@ export default function TimerScreen() {
   }, [pulseAnim]);
 
   const startPulse = useCallback(() => {
+    if (reduceMotion) return;
     const loop = Animated.loop(
       Animated.sequence([
         Animated.timing(pulseAnim, { toValue: 1.05, duration: 1000, useNativeDriver: true }),
@@ -93,33 +154,40 @@ export default function TimerScreen() {
     );
     pulseLoopRef.current = loop;
     loop.start();
-  }, [pulseAnim]);
+  }, [pulseAnim, reduceMotion]);
 
   const pauseAt = useCallback(
     (atMs: number) => {
       const elapsed = elapsedAt(atMs);
-      startedAtRef.current = null;
+      setStartedAt(null);
       setBaseMs(elapsed);
-      setIsRunning(false);
       stopPulse();
       return elapsed;
     },
     [elapsedAt, stopPulse]
   );
 
+  // Fin du compte à rebours : une seule échéance, au lieu d'un contrôle à chaque battement.
   useEffect(() => {
-    if (!isRunning) return;
-    const id = setInterval(() => setNow(Date.now()), TICK_MS);
-    return () => clearInterval(id);
-  }, [isRunning]);
+    if (startedAt === null || mode !== 'timer') return;
+    const id = setTimeout(() => {
+      const elapsed = pauseAt(Date.now());
+      setBaseMs(durationMs);
+      flushToActivity(Math.min(elapsed, durationMs));
+    }, Math.max(0, durationMs - elapsedAt(Date.now())));
+    return () => clearTimeout(id);
+  }, [startedAt, mode, durationMs, elapsedAt, pauseAt, flushToActivity]);
 
+  // Quitter l'écran pendant une session conserve les minutes déjà faites.
+  const flushOnLeaveRef = useRef<() => void>(() => undefined);
   useEffect(() => {
-    if (!isRunning || mode !== 'timer') return;
-    if (liveElapsed < durationMs) return;
-    const elapsed = pauseAt(Date.now());
-    setBaseMs(durationMs);
-    flushToActivity(Math.min(elapsed, durationMs));
-  }, [isRunning, mode, liveElapsed, durationMs, pauseAt, flushToActivity]);
+    flushOnLeaveRef.current = () => {
+      if (!isRunning) return;
+      const elapsed = elapsedAt(Date.now());
+      flushToActivity(mode === 'timer' ? Math.min(elapsed, durationMs) : elapsed);
+    };
+  }, [durationMs, elapsedAt, flushToActivity, isRunning, mode]);
+  useEffect(() => () => flushOnLeaveRef.current(), []);
 
   useEffect(() => {
     return () => {
@@ -132,10 +200,7 @@ export default function TimerScreen() {
       loggedMsRef.current = 0;
       setBaseMs(0);
     }
-    const nowMs = Date.now();
-    startedAtRef.current = nowMs;
-    setNow(nowMs);
-    setIsRunning(true);
+    setStartedAt(Date.now());
     startPulse();
   };
 
@@ -147,12 +212,10 @@ export default function TimerScreen() {
   const resetTo = (nextMode: Mode) => {
     const elapsed = isRunning ? pauseAt(Date.now()) : baseMs;
     flushToActivity(elapsed);
-    startedAtRef.current = null;
+    setStartedAt(null);
     loggedMsRef.current = 0;
-    setIsRunning(false);
     stopPulse();
     setBaseMs(0);
-    setNow(Date.now());
     setMode(nextMode);
   };
 
@@ -164,38 +227,12 @@ export default function TimerScreen() {
     resetTo(newMode);
   };
 
-  const TimerPreset = ({ seconds, label }: { seconds: number; label: string }) => (
-    <TouchableOpacity
-      style={[
-        styles.presetButton,
-        {
-          backgroundColor: theme.colors.surface,
-          borderColor: timerDuration === seconds ? theme.colors.primary : 'transparent',
-          borderWidth: timerDuration === seconds ? 2 : 0,
-        },
-      ]}
-      onPress={() => {
-        if (isRunning) return;
-        setTimerDuration(seconds);
-        setBaseMs(0);
-        loggedMsRef.current = 0;
-      }}
-      accessibilityRole="button"
-      accessibilityState={{ selected: timerDuration === seconds, disabled: isRunning }}
-      hitSlop={touchHitSlop(40)}
-    >
-      <Text
-        style={[
-          styles.presetLabel,
-          {
-            color: timerDuration === seconds ? theme.colors.primary : theme.colors.text,
-          },
-        ]}
-      >
-        {label}
-      </Text>
-    </TouchableOpacity>
-  );
+  const handlePreset = (seconds: number) => {
+    if (isRunning) return;
+    setTimerDuration(seconds);
+    setBaseMs(0);
+    loggedMsRef.current = 0;
+  };
 
   const handleBack = () => {
     if (router.canGoBack()) {
@@ -206,7 +243,7 @@ export default function TimerScreen() {
   };
 
   return (
-    <Animated.View style={{ flex: 1, opacity: themeOpacity }}>
+    <View style={{ flex: 1 }}>
       <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]} edges={['top']}>
       <View style={styles.backRow}>
         <TouchableOpacity
@@ -284,12 +321,15 @@ export default function TimerScreen() {
             {t('timer.presets')}
           </Text>
           <View style={styles.presetsGrid}>
-            <TimerPreset seconds={30} label="30s" />
-            <TimerPreset seconds={60} label="1m" />
-            <TimerPreset seconds={180} label="3m" />
-            <TimerPreset seconds={300} label="5m" />
-            <TimerPreset seconds={600} label="10m" />
-            <TimerPreset seconds={900} label="15m" />
+            {PRESETS.map(({ seconds, label }) => (
+              <TimerPreset
+                key={seconds}
+                seconds={seconds}
+                label={label}
+                selected={timerDuration === seconds}
+                onSelect={handlePreset}
+              />
+            ))}
           </View>
         </View>
       )}
@@ -307,9 +347,13 @@ export default function TimerScreen() {
             },
           ]}
         >
-          <Text style={[styles.timerText, { fontSize: timerFontSize, color: theme.colors.text }]}>
-            {formatClock(displayMs)}
-          </Text>
+          <ClockText
+            mode={mode}
+            startedAt={startedAt}
+            baseMs={baseMs}
+            durationMs={durationMs}
+            style={[styles.timerText, { fontSize: timerFontSize, color: theme.colors.text }]}
+          />
           <Text style={[styles.timerLabel, { color: theme.colors.textSecondary }]}>
             {mode === 'stopwatch' ? t('timer.elapsed') : t('timer.remaining')}
           </Text>
@@ -339,7 +383,7 @@ export default function TimerScreen() {
         </TouchableOpacity>
       </View>
       </SafeAreaView>
-    </Animated.View>
+    </View>
   );
 }
 
@@ -404,6 +448,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 10,
     borderRadius: 12,
+    borderWidth: 2,
   },
   presetLabel: {
     fontSize: 14,

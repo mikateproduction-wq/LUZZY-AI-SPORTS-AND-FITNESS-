@@ -47,6 +47,20 @@ export function beginSession(tally: StepTally, date: string, baseline: number | 
 }
 
 /**
+ * Intègre le total du jour enregistré par le système (téléphone verrouillé ou application fermée).
+ * La référence de lecture brute est conservée : l'abonnement en cours continue sans double comptage.
+ * Le cumul ne baisse jamais.
+ */
+export function applyRecordedTotal(tally: StepTally, total: number, date: string): StepTally {
+  if (!Number.isFinite(total) || total < 0) {
+    return tally;
+  }
+  const base: StepTally = tally.date === date ? tally : emptyTally(date);
+  const steps = Math.max(base.steps, Math.floor(total));
+  return base === tally && steps === tally.steps ? tally : { date, steps, lastRaw: base.lastRaw };
+}
+
+/**
  * Intègre une lecture brute `raw` (pas depuis le début de l'abonnement).
  * Une lecture plus petite que la précédente signifie que le compteur a été remis à zéro :
  * on ajoute alors la lecture entière.

@@ -45,15 +45,23 @@ import { getAuthUserId } from '@/lib/supabase';
 import * as Haptics from 'expo-haptics';
 import { logger } from '@/utils/logger';
 import { useResponsive } from '@/hooks/useResponsive';
+import type { Key as TranslationKey } from '@/constants/i18n';
+import type { FitnessLevel } from '@/types/fitness';
 
 const HISTORY_LIMIT = 50;
 const HERO_ASPECT_RATIO = 0.65;
 const HERO_MAX_HEIGHT = 480;
 
+const DIFFICULTY_KEYS: Record<FitnessLevel, TranslationKey> = {
+  beginner: 'profile.fitnessLevel.beginner',
+  intermediate: 'profile.fitnessLevel.intermediate',
+  expert: 'profile.fitnessLevel.expert',
+};
+
 type TimerState = 'idle' | 'running' | 'paused' | 'done';
 
 export default function ExerciseDetailScreen() {
-  const { theme, themeOpacity } = useTheme();
+  const { theme } = useTheme();
   const layout = useResponsive();
   const frameWidth = layout.contentMaxWidth ? Math.min(layout.width, layout.contentMaxWidth) : layout.width;
   const heroHeight = Math.min(frameWidth * HERO_ASPECT_RATIO, HERO_MAX_HEIGHT);
@@ -99,21 +107,23 @@ export default function ExerciseDetailScreen() {
     return () => { if (intervalRef.current) clearInterval(intervalRef.current); };
   }, [timerState]);
 
-  useEffect(() => {
-    if (timerState === 'running') {
-      Animated.loop(
-        Animated.sequence([
-          Animated.timing(pulseAnim, { toValue: 1.05, duration: 500, useNativeDriver: true }),
-          Animated.timing(pulseAnim, { toValue: 1, duration: 500, useNativeDriver: true }),
-        ])
-      ).start();
-    } else {
-      pulseAnim.stopAnimation();
-      pulseAnim.setValue(1);
-    }
-  }, [timerState, pulseAnim]);
-
   const reduceMotion = useReduceMotion();
+
+  useEffect(() => {
+    if (timerState !== 'running' || reduceMotion) return;
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulseAnim, { toValue: 1.05, duration: 500, useNativeDriver: true }),
+        Animated.timing(pulseAnim, { toValue: 1, duration: 500, useNativeDriver: true }),
+      ])
+    );
+    loop.start();
+    return () => {
+      loop.stop();
+      pulseAnim.setValue(1);
+    };
+  }, [timerState, pulseAnim, reduceMotion]);
+
   const [flashOpacity] = useState(() => new Animated.Value(0));
   const [confettiTick, setConfettiTick] = useState<number>(0);
 
@@ -154,7 +164,7 @@ export default function ExerciseDetailScreen() {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     }
     if (!reduceMotion) {
-      flashOpacity.setValue(0.35);
+      flashOpacity.setValue(0.2);
       Animated.timing(flashOpacity, { toValue: 0, duration: MOTION.slow + 50, useNativeDriver: true }).start();
     }
     // Célébration plein écran réservée à un vrai jalon : l'objectif de la semaine tout juste atteint.
@@ -197,18 +207,18 @@ export default function ExerciseDetailScreen() {
 
   if (!exercise) {
     return (
-      <Animated.View style={{ flex: 1, opacity: themeOpacity }}>
+      <View style={{ flex: 1 }}>
         <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]}>
           <Text style={[styles.errorText, { color: theme.colors.text }]}>
             {t('exercise.notFound')}
           </Text>
         </SafeAreaView>
-      </Animated.View>
+      </View>
     );
   }
 
   return (
-    <Animated.View style={{ flex: 1, opacity: themeOpacity }}>
+    <View style={{ flex: 1 }}>
       <SafeAreaView
         style={[styles.container, { backgroundColor: theme.colors.background }]}
         edges={['top']}
@@ -284,7 +294,7 @@ export default function ExerciseDetailScreen() {
                     },
                   ]}
                 >
-                  {exercise.difficulty}
+                  {t(DIFFICULTY_KEYS[exercise.difficulty])}
                 </Text>
               </View>
             </View>
@@ -469,10 +479,10 @@ export default function ExerciseDetailScreen() {
             </View>
           </View>
         </ScrollView>
-        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: '#FFFFFF', opacity: flashOpacity }]} />
+        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: theme.colors.success, opacity: flashOpacity }]} />
         <Confetti trigger={confettiTick} />
       </SafeAreaView>
-    </Animated.View>
+    </View>
   );
 }
 

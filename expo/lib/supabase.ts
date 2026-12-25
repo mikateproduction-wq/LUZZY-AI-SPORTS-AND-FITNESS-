@@ -21,6 +21,7 @@ import { logger } from "@/utils/logger";
 import { isSecureUrl, sanitizeName, sanitizeText } from "@/utils/validation";
 import { secureFetch } from "@/lib/network";
 import { ensureFreshAccessToken } from "@/lib/authSession";
+import { isBannedError, notifyAccountBanned } from "@/lib/authErrors";
 
 const SUPABASE_URL = process.env.EXPO_PUBLIC_SUPABASE_URL!;
 const SUPABASE_ANON_KEY = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY!;
@@ -117,6 +118,7 @@ export async function supabaseRequest<T>(
         /* keep raw text */
       }
       logger.error("[Supabase] request failed", { table, status: res.status, code });
+      if (isBannedError(message)) notifyAccountBanned();
       return {
         data: null,
         error: { status: res.status, code, message: message.slice(0, 300) },
@@ -136,6 +138,12 @@ export async function supabaseRequest<T>(
       error: { status: 0, code: "NETWORK_ERROR", message: String(err).slice(0, 200) },
     };
   }
+}
+
+/** Vrai si le compte de la session est banni. Une erreur réseau ne conclut rien. */
+export async function fetchIsBanned(): Promise<boolean> {
+  const { data } = await supabaseRequest<string>("rpc/get_account_status", { method: "POST", body: {} });
+  return data === "banned";
 }
 
 export interface ProfileRow {

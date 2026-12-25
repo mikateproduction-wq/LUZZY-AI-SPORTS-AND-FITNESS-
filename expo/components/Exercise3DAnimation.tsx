@@ -372,7 +372,7 @@ export default function Exercise3DAnimation({
       <View style={styles.hintRow}>
         <Rotate3d size={14} color={theme.colors.textSecondary} />
         <Text style={[styles.hintText, { color: theme.colors.textSecondary }]}>
-          Boucle 3D de {CLIP_CYCLE_SECONDS} s · pivotez le coach avec le doigt
+          {t('exercise3d.hint', { seconds: CLIP_CYCLE_SECONDS })}
         </Text>
       </View>
     </View>

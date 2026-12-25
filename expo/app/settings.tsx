@@ -5,7 +5,6 @@ import {
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  Animated,
   Platform,
   Switch,
   Image,
@@ -26,7 +25,7 @@ import { useNotifications } from '@/contexts/NotificationContext';
 import { useAuth } from '@/contexts/AuthContext';
 
 export default function SettingsScreen() {
-  const { theme, changeTheme, availableThemes, themeOpacity } = useTheme();
+  const { theme, changeTheme, availableThemes } = useTheme();
   const { language, changeLanguage, availableLanguages, t } = useLanguage();
   const { showError } = useDialog();
   const { prefs, toggleEnabled, updateTime } = useNotifications();
@@ -67,7 +66,7 @@ export default function SettingsScreen() {
   };
 
   return (
-    <Animated.View style={{ flex: 1, opacity: themeOpacity }}>
+    <View style={{ flex: 1 }}>
       <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]} edges={['top']}>
       <View style={styles.backRow}>
         <TouchableOpacity
@@ -416,7 +415,7 @@ export default function SettingsScreen() {
         </View>
       </ScrollView>
       </SafeAreaView>
-    </Animated.View>
+    </View>
   );
 }
 

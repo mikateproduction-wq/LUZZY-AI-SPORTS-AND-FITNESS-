@@ -7,6 +7,7 @@
  * - Résultat typé : chaque échec a une raison distincte pour l'interface.
  */
 
+import { notifyAccountBanned } from '@/lib/authErrors';
 import { getAccessToken } from '@/lib/supabase';
 import { OfflineError, secureFetch } from '@/lib/network';
 import { logger } from '@/utils/logger';
@@ -113,6 +114,10 @@ export async function deleteAccount(input: DeleteAccountInput): Promise<AccountD
 
   if (response.status === 400 && code === 'confirmation_mismatch') {
     return { ok: false, reason: 'confirmation_mismatch' };
+  }
+  if (code === 'account_banned') {
+    notifyAccountBanned();
+    return { ok: false, reason: 'unauthorized' };
   }
   if (response.status === 401) {
     return { ok: false, reason: 'unauthorized' };

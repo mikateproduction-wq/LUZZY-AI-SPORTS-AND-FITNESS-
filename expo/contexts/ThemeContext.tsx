@@ -1,18 +1,27 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import createContextHook from '@nkzw/create-context-hook';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated } from 'react-native';
+import { Animated, Easing } from 'react-native';
 
 import { DEFAULT_THEME, THEMES } from '@/constants/themes';
+import { useReduceMotion } from '@/hooks/useReduceMotion';
 import { Theme } from '@/types/fitness';
 import { logger } from '@/utils/logger';
 
 const THEME_STORAGE_KEY = '@fitness_theme';
+const VEIL_IN_MS = 160;
+/** Laisse aux écrans le temps d'appliquer les nouvelles couleurs sous le voile. */
+const VEIL_HOLD_MS = 60;
+const VEIL_OUT_MS = 260;
 
 export const [ThemeProvider, useTheme] = createContextHook(() => {
   const [theme, setTheme] = useState<Theme>(DEFAULT_THEME);
   const [isLoading, setIsLoading] = useState(true);
-  const themeOpacity = useRef(new Animated.Value(1)).current;
+  const reduceMotion = useReduceMotion();
+  // Voile de la couleur du prochain thème : il couvre l'écran, le thème change dessous, puis il s'efface.
+  const [veilOpacity] = useState(() => new Animated.Value(0));
+  const [veilColor, setVeilColor] = useState<string | null>(null);
+  const transitionId = useRef(0);
 
   useEffect(() => {
     void loadTheme();
@@ -32,37 +41,47 @@ export const [ThemeProvider, useTheme] = createContextHook(() => {
   };
 
   const changeTheme = useCallback(async (themeId: string) => {
+    const next = THEMES[themeId];
+    if (!next) return;
+
+    const id = ++transitionId.current;
+    if (reduceMotion) {
+      setTheme(next);
+    } else {
+      setVeilColor(next.colors.background);
+      Animated.timing(veilOpacity, {
+        toValue: 1,
+        duration: VEIL_IN_MS,
+        easing: Easing.out(Easing.quad),
+        useNativeDriver: true,
+      }).start(() => {
+        if (id !== transitionId.current) return;
+        setTheme(next);
+        Animated.timing(veilOpacity, {
+          toValue: 0,
+          duration: VEIL_OUT_MS,
+          delay: VEIL_HOLD_MS,
+          easing: Easing.inOut(Easing.quad),
+          useNativeDriver: true,
+        }).start(() => {
+          if (id === transitionId.current) setVeilColor(null);
+        });
+      });
+    }
+
     try {
-      if (THEMES[themeId]) {
-        Animated.sequence([
-          Animated.timing(themeOpacity, {
-            toValue: 0.55,
-            duration: 160,
-            useNativeDriver: true,
-          }),
-          Animated.timing(themeOpacity, {
-            toValue: 1,
-            duration: 260,
-            useNativeDriver: true,
-          }),
-        ]).start();
-
-        setTimeout(() => {
-          setTheme(THEMES[themeId]);
-        }, 90);
-
-        await AsyncStorage.setItem(THEME_STORAGE_KEY, themeId);
-      }
+      await AsyncStorage.setItem(THEME_STORAGE_KEY, themeId);
     } catch (error) {
       logger.error('[Theme] saving error', error);
     }
-  }, [themeOpacity]);
+  }, [reduceMotion, veilOpacity]);
 
   return useMemo(() => ({
     theme,
     changeTheme,
     isLoading,
     availableThemes: Object.values(THEMES),
-    themeOpacity,
-  }), [changeTheme, isLoading, theme, themeOpacity]);
+    veilColor,
+    veilOpacity,
+  }), [changeTheme, isLoading, theme, veilColor, veilOpacity]);
 });

@@ -7,7 +7,7 @@ import { Animated, Easing, StyleSheet, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 
 import { LanguageProvider, useLanguage } from "@/contexts/LanguageContext";
-import { ThemeProvider } from "@/contexts/ThemeContext";
+import { ThemeProvider, useTheme } from "@/contexts/ThemeContext";
 import { ProfileProvider } from "@/contexts/ProfileContext";
 import { ActivityProvider } from "@/contexts/ActivityContext";
 import { FavoritesProvider } from "@/contexts/FavoritesContext";
@@ -19,6 +19,8 @@ import { DialogProvider } from "@/components/DialogProvider";
 import { SnackbarProvider } from "@/components/SnackbarProvider";
 import { RankUpCelebration } from "@/components/RankUpCelebration";
 import LoadingOverlay from "@/components/LoadingOverlay";
+import { NavigationTheme } from "@/components/NavigationTheme";
+import { ThemeVeil } from "@/components/ThemeVeil";
 import { logger } from "@/utils/logger";
 import { parseInviteToken } from "@/lib/social";
 
@@ -62,81 +64,67 @@ function StartupRouteController({ enabled, onReady }: StartupRouteControllerProp
   return null;
 }
 
+/** Renvoie vers l'écran de connexion dès qu'un bannissement est détecté, quel que soit l'écran ouvert. */
+function BannedAccountRedirect() {
+  const { isBanned, isLoading } = useAuth();
+
+  useEffect(() => {
+    if (!isBanned || isLoading) return;
+    if (router.canDismiss()) router.dismissAll();
+    router.replace("/auth");
+  }, [isBanned, isLoading]);
+
+  return null;
+}
+
 function RootLayoutNav() {
   const { t } = useLanguage();
+  const { theme } = useTheme();
   return (
+    <NavigationTheme>
     <ResponsiveFrame>
       <DialogProvider>
         <SnackbarProvider>
-        <Stack screenOptions={{ headerBackTitle: t("common.back") }}>
+        <Stack
+          screenOptions={{
+            headerBackTitle: t("common.back"),
+            contentStyle: { backgroundColor: theme.colors.background },
+          }}
+        >
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="auth" options={{ headerShown: false, presentation: "fullScreenModal" }} />
           <Stack.Screen name="onboarding" options={{ headerShown: false, gestureEnabled: false }} />
           <Stack.Screen name="leaderboard" options={{ headerShown: false }} />
           <Stack.Screen name="settings" options={{ headerShown: false }} />
           <Stack.Screen name="exercise/[id]" options={{ headerShown: false }} />
+          <Stack.Screen name="timer" options={{ headerShown: false }} />
           <Stack.Screen name="invite" options={{ headerShown: false, presentation: "modal" }} />
           <Stack.Screen name="+not-found" />
         </Stack>
         <RankUpCelebration />
+        <BannedAccountRedirect />
         </SnackbarProvider>
       </DialogProvider>
     </ResponsiveFrame>
+    </NavigationTheme>
   );
 }
 
 export default function RootLayout() {
   const [phase, setPhase] = useState<AppPhase>("intro");
-  const [showLoading, setShowLoading] = useState(false);
   const [showApp, setShowApp] = useState(false);
 
-  const [introOpacity] = useState(() => new Animated.Value(1));
-  const [loadingOpacity] = useState(() => new Animated.Value(0));
-  const [flashOpacity] = useState(() => new Animated.Value(0));
   const [appOpacity] = useState(() => new Animated.Value(0));
 
   useEffect(() => {
     SplashScreen.hideAsync();
   }, []);
 
+  // La vidéo s'est déjà fondue au noir, et l'écran de chargement démarre sur du noir : aucun voile entre les deux.
   const handleIntroFinished = useCallback(() => {
-    logger.log("[App] Intro finished — starting cinematic transition");
-    setShowLoading(true);
-
-    Animated.sequence([
-      Animated.parallel([
-        Animated.timing(flashOpacity, {
-          toValue: 1,
-          duration: 180,
-          easing: Easing.out(Easing.quad),
-          useNativeDriver: true,
-        }),
-        Animated.timing(introOpacity, {
-          toValue: 0,
-          duration: 180,
-          easing: Easing.in(Easing.quad),
-          useNativeDriver: true,
-        }),
-      ]),
-      Animated.parallel([
-        Animated.timing(flashOpacity, {
-          toValue: 0,
-          duration: 500,
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: true,
-        }),
-        Animated.timing(loadingOpacity, {
-          toValue: 1,
-          duration: 500,
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: true,
-        }),
-      ]),
-    ]).start(() => {
-      logger.log("[App] Transition complete — showing loading");
-      setPhase("loading");
-    });
-  }, [introOpacity, loadingOpacity, flashOpacity]);
+    logger.log("[App] Intro finished — showing loading");
+    setPhase("loading");
+  }, []);
 
   const handleLoadingFinished = useCallback(() => {
     setShowApp(true);
@@ -144,24 +132,13 @@ export default function RootLayout() {
   }, []);
 
   const handleStartupDestinationReady = useCallback(() => {
-    Animated.parallel([
-      Animated.timing(loadingOpacity, {
-        toValue: 0,
-        duration: 400,
-        easing: Easing.in(Easing.cubic),
-        useNativeDriver: true,
-      }),
-      Animated.timing(appOpacity, {
-        toValue: 1,
-        duration: 600,
-        delay: 200,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }),
-    ]).start(() => {
-      setPhase("ready");
-    });
-  }, [loadingOpacity, appOpacity]);
+    Animated.timing(appOpacity, {
+      toValue: 1,
+      duration: 400,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start(() => setPhase("ready"));
+  }, [appOpacity]);
 
   return (
     <QueryClientProvider client={queryClient}>
@@ -184,22 +161,19 @@ export default function RootLayout() {
                       </Animated.View>
                     )}
 
-                    {showLoading && phase !== "ready" && (
-                      <Animated.View style={[StyleSheet.absoluteFill, { opacity: loadingOpacity }]} pointerEvents={phase === "loading" ? "auto" : "none"}>
+                    {phase === "loading" && (
+                      <View style={StyleSheet.absoluteFill}>
                         <LoadingOverlay onFinished={handleLoadingFinished} />
-                      </Animated.View>
+                      </View>
                     )}
 
                     {phase === "intro" && (
-                      <Animated.View style={[StyleSheet.absoluteFill, { opacity: introOpacity }]}>
+                      <View style={StyleSheet.absoluteFill}>
                         <IntroVideoOverlay onFinished={handleIntroFinished} />
-                      </Animated.View>
+                      </View>
                     )}
 
-                    <Animated.View
-                      style={[styles.flash, { opacity: flashOpacity }]}
-                      pointerEvents="none"
-                    />
+                    <ThemeVeil />
                   </View>
                   </NotificationProvider>
                 </FavoritesProvider>
@@ -217,14 +191,5 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
     backgroundColor: "#000",
-  },
-  flash: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: "#FFFFFF",
-    zIndex: 9999,
   },
 });

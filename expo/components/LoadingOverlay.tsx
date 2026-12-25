@@ -1,50 +1,64 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Animated, Easing, Image, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+
+import { useAuth } from '@/contexts/AuthContext';
+import { useReduceMotion } from '@/hooks/useReduceMotion';
 
 const BAR_MAX_WIDTH = 220;
 const LOGO_MAX_SIZE = 300;
-const REVEAL_MS = 700;
-const LOAD_MS = 2200;
-const EXIT_MS = 350;
+const REVEAL_MS = 500;
+/** La barre avance vers 90 % pendant l'attente, puis se remplit dès que la session est prête. */
+const WAIT_MS = 6000;
+const WAIT_TARGET = 0.9;
+const FILL_MS = 250;
+const EXIT_MS = 250;
 
 interface Props {
   onFinished: () => void;
 }
 
+/** Écran de chargement affiché le temps réel de la restauration de session. */
 export default function LoadingOverlay({ onFinished }: Props) {
+  const { isLoading } = useAuth();
+  const reduceMotion = useReduceMotion();
   const { width: screenWidth } = useWindowDimensions();
-  const barWidthMax = Math.min(screenWidth * 0.4, BAR_MAX_WIDTH);
+  const barWidth = Math.min(screenWidth * 0.4, BAR_MAX_WIDTH);
   const logoSize = Math.min(screenWidth * 0.62, LOGO_MAX_SIZE);
-  const logoOpacity = useRef(new Animated.Value(0)).current;
-  const logoScale = useRef(new Animated.Value(0.92)).current;
-  const progress = useRef(new Animated.Value(0)).current;
-  const exitOpacity = useRef(new Animated.Value(1)).current;
-  const [done, setDone] = useState<boolean>(false);
+  const [logoOpacity] = useState(() => new Animated.Value(0));
+  const [logoScale] = useState(() => new Animated.Value(0.92));
+  const [progress] = useState(() => new Animated.Value(0));
+  const [exitOpacity] = useState(() => new Animated.Value(1));
+  const [revealed, setRevealed] = useState<boolean>(false);
 
   useEffect(() => {
+    if (reduceMotion) logoScale.setValue(1);
     const reveal = Animated.parallel([
       Animated.timing(logoOpacity, { toValue: 1, duration: REVEAL_MS, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
       Animated.timing(logoScale, { toValue: 1, duration: REVEAL_MS, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
     ]);
-    const load = Animated.timing(progress, { toValue: 1, duration: LOAD_MS, easing: Easing.inOut(Easing.cubic), useNativeDriver: false });
-
-    reveal.start();
-    load.start(({ finished }) => {
-      if (!finished) return;
-      Animated.timing(exitOpacity, { toValue: 0, duration: EXIT_MS, useNativeDriver: true }).start(() => setDone(true));
+    reveal.start(({ finished }) => {
+      if (finished) setRevealed(true);
     });
+    return () => reveal.stop();
+  }, [logoOpacity, logoScale, reduceMotion]);
 
-    return () => {
-      reveal.stop();
-      load.stop();
-    };
-  }, [logoOpacity, logoScale, progress, exitOpacity]);
+  const ready = revealed && !isLoading;
 
   useEffect(() => {
-    if (done) onFinished();
-  }, [done, onFinished]);
-
-  const barWidth = progress.interpolate({ inputRange: [0, 1], outputRange: [0, barWidthMax] });
+    if (!ready) {
+      const wait = Animated.timing(progress, { toValue: WAIT_TARGET, duration: WAIT_MS, easing: Easing.out(Easing.cubic), useNativeDriver: true });
+      wait.start();
+      return () => wait.stop();
+    }
+    const exit = Animated.sequence([
+      Animated.timing(progress, { toValue: 1, duration: FILL_MS, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+      Animated.timing(exitOpacity, { toValue: 0, duration: EXIT_MS, useNativeDriver: true }),
+    ]);
+    exit.start(({ finished }) => {
+      if (finished) onFinished();
+    });
+    return () => exit.stop();
+  }, [exitOpacity, onFinished, progress, ready]);
 
   return (
     <Animated.View style={[styles.root, { opacity: exitOpacity }]} testID="loading.screen">
@@ -58,8 +72,8 @@ export default function LoadingOverlay({ onFinished }: Props) {
           />
           <Text style={styles.wordmark}>LUZZY AI</Text>
         </Animated.View>
-        <View style={[styles.track, { width: barWidthMax }]}>
-          <Animated.View style={[styles.bar, { width: barWidth }]} />
+        <View style={[styles.track, { width: barWidth }]}>
+          <Animated.View style={[styles.bar, { width: barWidth, transform: [{ scaleX: progress }] }]} />
         </View>
       </View>
     </Animated.View>
@@ -71,5 +85,5 @@ const styles = StyleSheet.create({
   center: { alignItems: 'center', gap: 36 },
   wordmark: { marginTop: 8, color: '#F4F4F4', fontSize: 16, fontWeight: '600', letterSpacing: 6 },
   track: { height: 2, borderRadius: 1, backgroundColor: '#2A2A2A', overflow: 'hidden' },
-  bar: { height: 2, backgroundColor: '#D9D9D9' },
+  bar: { height: 2, backgroundColor: '#D9D9D9', transformOrigin: 'left' },
 });

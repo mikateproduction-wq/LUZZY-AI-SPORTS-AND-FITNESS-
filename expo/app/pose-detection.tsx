@@ -10,6 +10,7 @@ import {
 import { router, Stack } from 'expo-router';
 import { ArrowLeft, Zap } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useReduceMotion } from '@/hooks/useReduceMotion';
 import { useTheme } from '@/contexts/ThemeContext';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { touchHitSlop } from '@/lib/a11y';
@@ -428,16 +429,20 @@ export default function PoseDetectionScreen() {
   const insets = useSafeAreaInsets();
   const containerRef = useRef<React.ComponentRef<typeof View>>(null);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
-  const pulseAnim = useRef(new Animated.Value(0)).current;
+  const [pulseAnim] = useState(() => new Animated.Value(0));
+  const reduceMotion = useReduceMotion();
 
   useEffect(() => {
-    Animated.loop(
+    if (reduceMotion) return;
+    const loop = Animated.loop(
       Animated.sequence([
         Animated.timing(pulseAnim, { toValue: 1, duration: 1400, useNativeDriver: true }),
         Animated.timing(pulseAnim, { toValue: 0, duration: 1400, useNativeDriver: true }),
       ])
-    ).start();
-  }, [pulseAnim]);
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [pulseAnim, reduceMotion]);
 
   useEffect(() => {
     if (Platform.OS !== 'web') return;

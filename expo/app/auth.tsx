@@ -30,7 +30,7 @@ const SPINNER_COLOR = '#FFFFFF';
 const GOOGLE_SPINNER_COLOR = '#3C4043';
 
 export default function AuthScreen() {
-  const { user, profile, isLoading, isSigningIn, error, signIn, clearError } = useAuth();
+  const { user, profile, isLoading, isSigningIn, error, isBanned, signIn, clearError } = useAuth();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const layout = useResponsive();
@@ -138,7 +138,11 @@ export default function AuthScreen() {
             {tr('auth.signInSubtitle')}
           </Text>
 
-          {error ? (
+          {isBanned ? (
+            <View style={styles.errorContainer} accessibilityRole="alert">
+              <Text style={styles.errorText}>{tr('auth.banned')}</Text>
+            </View>
+          ) : error ? (
             <View style={styles.errorContainer} accessibilityRole="alert">
               <Text style={styles.errorText}>{tr('auth.errorGeneric')}</Text>
             </View>

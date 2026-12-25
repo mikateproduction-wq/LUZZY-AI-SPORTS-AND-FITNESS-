@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { AnimatedReveal } from '@/components/AnimatedReveal';
 import { AnimatedNumber } from '@/components/AnimatedNumber';
 import { SpinningLogo } from '@/components/SpinningLogo';
@@ -8,7 +8,6 @@ import {
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  Animated,
   RefreshControl,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -30,7 +29,7 @@ import { BounceOnChange } from '@/components/BounceOnChange';
 
 
 export default function HomeScreen() {
-  const { theme, themeOpacity } = useTheme();
+  const { theme } = useTheme();
   const { t } = useLanguage();
   const { rankInfo } = useProfile();
   const { profile: accountProfile, refreshProfile } = useAuth();
@@ -45,21 +44,11 @@ export default function HomeScreen() {
   }, [refreshProfile]);
   const { today, streak } = useActivity();
 
-  const [fadeAnim] = useState(() => new Animated.Value(0));
-  const [slideAnim] = useState(() => new Animated.Value(20));
-
-  useEffect(() => {
-    Animated.parallel([
-      Animated.timing(fadeAnim, { toValue: 1, duration: 600, useNativeDriver: true }),
-      Animated.timing(slideAnim, { toValue: 0, duration: 500, useNativeDriver: true }),
-    ]).start();
-  }, [fadeAnim, slideAnim]);
-
   const displayName = accountProfile?.first_name || t('home.defaultUser');
   const greeting = `${t('home.greeting')} ${displayName}`;
 
   return (
-    <Animated.View style={{ flex: 1, opacity: themeOpacity }}>
+    <View style={{ flex: 1 }}>
       <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]} edges={['top']}>
         <ScrollView
           showsVerticalScrollIndicator={false}
@@ -73,7 +62,7 @@ export default function HomeScreen() {
             />
           }
         >
-          <Animated.View style={{ opacity: fadeAnim, transform: [{ translateY: slideAnim }] }}>
+          <View>
             <View style={styles.header}>
               <View style={styles.headerLeft}>
                 <Text style={[styles.greeting, { color: theme.colors.text }]} accessibilityRole="header">{greeting}</Text>
@@ -210,10 +199,10 @@ export default function HomeScreen() {
             </AnimatedReveal>
 
             <View style={styles.bottomSpacer} />
-          </Animated.View>
+          </View>
         </ScrollView>
       </SafeAreaView>
-    </Animated.View>
+    </View>
   );
 }
 

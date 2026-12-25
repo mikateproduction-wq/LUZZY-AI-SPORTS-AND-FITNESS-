@@ -31,6 +31,7 @@ import { touchHitSlop } from '@/lib/a11y';
 import { logger } from '@/utils/logger';
 import { AnimatedBar } from '@/components/AnimatedBar';
 import { AnimatedCheck } from '@/components/AnimatedCheck';
+import { useReduceMotion } from '@/hooks/useReduceMotion';
 import { ShakeView } from '@/components/ShakeView';
 import { Confetti } from '@/components/Confetti';
 
@@ -62,6 +63,7 @@ export default function OnboardingScreen() {
   const [pseudoShake, setPseudoShake] = useState(0);
   const [formError, setFormError] = useState<string | null>(null);
   const [welcomeVisible, setWelcomeVisible] = useState(false);
+  const reduceMotion = useReduceMotion();
   const [welcomeOpacity] = useState(() => new Animated.Value(0));
 
   // Vérification du pseudo : validation locale d'abord, puis disponibilité en base après une pause.
@@ -96,8 +98,12 @@ export default function OnboardingScreen() {
 
   useEffect(() => {
     if (!welcomeVisible) return;
+    if (reduceMotion) {
+      welcomeOpacity.setValue(1);
+      return;
+    }
     Animated.timing(welcomeOpacity, { toValue: 1, duration: 250, useNativeDriver: true }).start();
-  }, [welcomeVisible, welcomeOpacity]);
+  }, [reduceMotion, welcomeVisible, welcomeOpacity]);
 
   useEffect(() => {
     if (!welcomeVisible) return;

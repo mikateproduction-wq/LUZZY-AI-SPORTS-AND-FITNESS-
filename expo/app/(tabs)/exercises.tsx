@@ -12,8 +12,6 @@ import {
   FlatList,
   RefreshControl,
   type GestureResponderEvent,
-  type ListViewToken,
-  LayoutAnimation,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
@@ -34,7 +32,6 @@ import { useResponsive } from '@/hooks/useResponsive';
 import { getGridItemWidth } from '@/lib/responsive';
 import { touchHitSlop } from '@/lib/a11y';
 import { EmptyState } from '@/components/EmptyState';
-import { AnimatedReveal } from '@/components/AnimatedReveal';
 import { useReduceMotion } from '@/hooks/useReduceMotion';
 import { PressScale } from '@/components/PressScale';
 import { SkeletonRow } from '@/components/SkeletonRow';
@@ -43,10 +40,8 @@ import { FavoriteButton } from '@/components/FavoriteButton';
 const SPORT_GRID_GAP = 10;
 const SCREEN_HORIZONTAL_PADDING = 16;
 const SKELETON_ROW_COUNT = 6;
-/** Décalage entre deux lignes de la cascade initiale, et nombre maximal de lignes décalées. */
-const REVEAL_STAGGER_MS = 40;
-const REVEAL_MAX_STAGGER_ROWS = 8;
-const ROW_VIEWABILITY_CONFIG = { itemVisiblePercentThreshold: 30 };
+const FILTER_FADE_MS = 200;
+const FILTER_FADE_FROM = 0.4;
 
 function getDailyChallenges(catalog: Exercise[]) {
   const now = new Date();
@@ -77,15 +72,11 @@ const CATEGORIES: { id: ExerciseCategory | 'all'; nameKey: TranslationKey; icon:
 
 interface ExerciseRowProps {
   exercise: Exercise;
-  revealed: boolean;
-  revealDelay: number;
 }
 
-function ExerciseRow({ exercise, revealed, revealDelay }: ExerciseRowProps) {
+const ExerciseRow = React.memo(function ExerciseRow({ exercise }: ExerciseRowProps) {
   const { theme } = useTheme();
   const { language, t } = useLanguage();
-  // Une ligne déjà révélée puis remontée par la liste virtualisée s'affiche sans rejouer l'animation.
-  const [revealedAtMount] = useState<boolean>(revealed);
 
   const translation = getExerciseTranslation(exercise.id, language);
   const displayName = translation?.name ?? exercise.name;
@@ -93,39 +84,37 @@ function ExerciseRow({ exercise, revealed, revealDelay }: ExerciseRowProps) {
   const levelDots = exercise.difficulty === 'beginner' ? 1 : exercise.difficulty === 'intermediate' ? 2 : 3;
 
   return (
-    <AnimatedReveal delay={revealDelay} play={revealed} instant={revealedAtMount}>
-      <PressScale
-        style={[styles.exerciseCard, { borderBottomColor: theme.colors.border }]}
-        onPress={() => router.push(`/exercise/${exercise.id}` as any)}
-        accessibilityRole="button"
-        testID={`exercise.card.${exercise.id}`}
-      >
-        <Image source={{ uri: exercise.imageUrl }} style={styles.exerciseThumb} resizeMode="cover" accessible={false} />
-        <View style={styles.exerciseContent}>
-          <Text style={[styles.exerciseName, { color: theme.colors.text }]} numberOfLines={1}>{displayName}</Text>
-          <Text style={[styles.exerciseMeta, { color: theme.colors.textSecondary }]} numberOfLines={1}>
-            {exercise.duration} min · {t('exercise.musclesCount', { count: String(displayMuscles.length) })}
-          </Text>
-          <View style={styles.boltsRow}>
-            {[1, 2, 3].map((i) => (
-              <Zap
-                key={i}
-                size={13}
-                color={i <= levelDots ? theme.colors.primary : theme.colors.border}
-                fill={i <= levelDots ? theme.colors.primary : 'transparent'}
-              />
-            ))}
-          </View>
+    <PressScale
+      style={[styles.exerciseCard, { borderBottomColor: theme.colors.border }]}
+      onPress={() => router.push(`/exercise/${exercise.id}` as any)}
+      accessibilityRole="button"
+      testID={`exercise.card.${exercise.id}`}
+    >
+      <Image source={{ uri: exercise.imageUrl }} style={styles.exerciseThumb} resizeMode="cover" accessible={false} />
+      <View style={styles.exerciseContent}>
+        <Text style={[styles.exerciseName, { color: theme.colors.text }]} numberOfLines={1}>{displayName}</Text>
+        <Text style={[styles.exerciseMeta, { color: theme.colors.textSecondary }]} numberOfLines={1}>
+          {exercise.duration} min · {t('exercise.musclesCount', { count: String(displayMuscles.length) })}
+        </Text>
+        <View style={styles.boltsRow}>
+          {[1, 2, 3].map((i) => (
+            <Zap
+              key={i}
+              size={13}
+              color={i <= levelDots ? theme.colors.primary : theme.colors.border}
+              fill={i <= levelDots ? theme.colors.primary : 'transparent'}
+            />
+          ))}
         </View>
-        <FavoriteButton exerciseKey={exercise.id} size={18} />
-        <ChevronRight size={18} color={theme.colors.textSecondary} />
-      </PressScale>
-    </AnimatedReveal>
+      </View>
+      <FavoriteButton exerciseKey={exercise.id} size={18} />
+      <ChevronRight size={18} color={theme.colors.textSecondary} />
+    </PressScale>
   );
-}
+});
 
 export default function ExercisesScreen() {
-  const { theme, themeOpacity } = useTheme();
+  const { theme } = useTheme();
   const layout = useResponsive();
   const sportColumns = layout.columns;
   const sheetWidth = layout.contentMaxWidth ? Math.min(layout.width, layout.contentMaxWidth) : layout.width;
@@ -142,9 +131,6 @@ export default function ExercisesScreen() {
   const reduceMotion = useReduceMotion();
   const [focusAnim] = useState(() => new Animated.Value(0));
   const searchWidth = focusAnim.interpolate({ inputRange: [0, 1], outputRange: ['92%', '100%'] });
-  const animateLayout = useCallback(() => {
-    if (!reduceMotion) LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-  }, [reduceMotion]);
   const setSearchFocus = useCallback((focused: boolean) => {
     if (reduceMotion) {
       focusAnim.setValue(focused ? 1 : 0);
@@ -199,41 +185,26 @@ export default function ExercisesScreen() {
     });
   }, [language, searchQuery, selectedCategory, selectedLevel, sportExerciseIds, catalog]);
 
-  const [listFade] = useState(() => new Animated.Value(0));
-  const [listSlide] = useState(() => new Animated.Value(12));
+  // Un seul fondu, bref, quand un filtre change. La recherche met la liste à jour sans animation.
+  const [listFade] = useState(() => new Animated.Value(1));
+  const filterKey = `${selectedCategory}|${selectedLevel}|${selectedSport ?? ''}`;
+  const previousFilterKey = useRef(filterKey);
 
   useEffect(() => {
-    listFade.setValue(0);
-    listSlide.setValue(12);
-    Animated.parallel([
-      Animated.timing(listFade, { toValue: 1, duration: 300, useNativeDriver: true }),
-      Animated.timing(listSlide, { toValue: 0, duration: 300, useNativeDriver: true }),
-    ]).start();
-  }, [selectedCategory, selectedLevel, selectedSport, searchQuery, listFade, listSlide]);
-
-  // Lignes déjà révélées, avec leur délai. Une ligne n'est révélée qu'une fois :
-  // son retour dans la liste ne rejoue pas l'animation.
-  const [revealedRows, setRevealedRows] = useState<ReadonlyMap<string, number>>(() => new Map());
-  // Passe à vrai dès que l'utilisateur fait défiler : les lignes qui entrent ensuite n'attendent pas la cascade.
-  const scrolledRef = useRef(false);
-
-  const onViewableItemsChanged = useCallback(({ viewableItems }: { viewableItems: ListViewToken[] }) => {
-    setRevealedRows((previous) => {
-      let next: Map<string, number> | null = null;
-      for (const token of viewableItems) {
-        const index = token.index;
-        if (!token.isViewable || index === undefined || previous.has(token.item.id)) continue;
-        if (next?.has(token.item.id)) continue;
-        next ??= new Map(previous);
-        const delay = scrolledRef.current ? 0 : Math.min(index, REVEAL_MAX_STAGGER_ROWS) * REVEAL_STAGGER_MS;
-        next.set(token.item.id, delay);
-      }
-      return next ?? previous;
-    });
-  }, []);
+    if (previousFilterKey.current === filterKey) return;
+    previousFilterKey.current = filterKey;
+    if (reduceMotion) return;
+    listFade.setValue(FILTER_FADE_FROM);
+    const animation = Animated.timing(listFade, { toValue: 1, duration: FILTER_FADE_MS, useNativeDriver: true });
+    animation.start();
+    return () => {
+      animation.stop();
+      listFade.setValue(1);
+    };
+  }, [filterKey, listFade, reduceMotion]);
 
   return (
-    <Animated.View style={{ flex: 1, opacity: themeOpacity }}>
+    <View style={{ flex: 1 }}>
       <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]} edges={['top']}>
         <View style={styles.header}>
           <Text style={[styles.title, { color: theme.colors.text }]} numberOfLines={2} accessibilityRole="header">{t('exercises.homeTitle')}</Text>
@@ -347,7 +318,6 @@ export default function ExercisesScreen() {
                         },
                       ]}
                       onPress={() => {
-                        animateLayout();
                         setSelectedSport(sport.id);
                         setShowSportPicker(false);
                       }}
@@ -432,7 +402,6 @@ export default function ExercisesScreen() {
                   },
                 ]}
                 onPress={() => {
-                  animateLayout();
                   setSelectedLevel(level.id);
                 }}
                 accessibilityRole="button"
@@ -468,7 +437,6 @@ export default function ExercisesScreen() {
                   },
                 ]}
                 onPress={() => {
-                  animateLayout();
                   setSelectedCategory(category.id);
                 }}
                 accessibilityRole="button"
@@ -484,7 +452,7 @@ export default function ExercisesScreen() {
           })}
         </ScrollView>
 
-        <Animated.View style={{ flex: 1, opacity: listFade, transform: [{ translateY: listSlide }] }}>
+        <Animated.View style={{ flex: 1, opacity: listFade }}>
           {catalogQuery.isPending ? (
             <View
               style={[styles.exercisesList, styles.exercisesContent]}
@@ -499,13 +467,7 @@ export default function ExercisesScreen() {
             <FlatList
               data={filteredExercises}
               keyExtractor={(exercise) => exercise.id}
-              renderItem={({ item }) => (
-                <ExerciseRow
-                  exercise={item}
-                  revealed={revealedRows.has(item.id)}
-                  revealDelay={revealedRows.get(item.id) ?? 0}
-                />
-              )}
+              renderItem={({ item }) => <ExerciseRow exercise={item} />}
               refreshControl={
                 <RefreshControl
                   refreshing={refreshing}
@@ -517,11 +479,6 @@ export default function ExercisesScreen() {
               style={styles.exercisesList}
               contentContainerStyle={styles.exercisesContent}
               showsVerticalScrollIndicator={false}
-              onScrollBeginDrag={() => {
-                scrolledRef.current = true;
-              }}
-              onViewableItemsChanged={onViewableItemsChanged}
-              viewabilityConfig={ROW_VIEWABILITY_CONFIG}
               ListEmptyComponent={
                 <EmptyState
                   icon={Search}
@@ -540,7 +497,7 @@ export default function ExercisesScreen() {
           )}
         </Animated.View>
       </SafeAreaView>
-    </Animated.View>
+    </View>
   );
 }
 

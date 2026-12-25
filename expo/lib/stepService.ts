@@ -1,8 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Platform } from 'react-native';
+import { AppState, Platform, type NativeEventSubscription } from 'react-native';
 
 import {
   applyRawReading,
+  applyRecordedTotal,
   beginSession,
   emptyTally,
   localDateKey,
@@ -16,10 +17,17 @@ import { logger } from '@/utils/logger';
  * Service unique du podomètre. Un seul abonnement au capteur est actif,
  * quel que soit le nombre d'écrans qui affichent les pas (accueil, activité).
  * Le total du jour est persisté, pour survivre au redémarrage de l'app.
+ *
+ * Deux sources :
+ *   - l'historique du système, qui compte même application fermée
+ *     (iOS : CoreMotion ; Android : « Recording API » des services Google Play) ;
+ *   - le capteur en direct, uniquement au premier plan, pour un affichage immédiat.
  */
 
 const STORAGE_KEY = '@luzzy/steps_today';
 const PERSIST_THROTTLE_MS = 5000;
+/** Relecture de l'historique du système tant que les pas sont affichés. */
+const REFRESH_INTERVAL_MS = 10_000;
 
 export type StepsStatus = 'idle' | 'loading' | 'ready' | 'unavailable' | 'denied';
 
@@ -42,6 +50,8 @@ let startToken = 0;
 let hydrated = false;
 let persistTimer: ReturnType<typeof setTimeout> | null = null;
 let pendingPersist = false;
+let refreshTimer: ReturnType<typeof setInterval> | null = null;
+let appStateSubscription: NativeEventSubscription | null = null;
 
 function publish(next: Partial<StepsSnapshot>): void {
   snapshot = { ...snapshot, ...next };
@@ -95,17 +105,95 @@ async function hydrate(): Promise<void> {
   }
 }
 
-async function readMidnightBaseline(): Promise<number | null> {
-  if (Platform.OS !== 'ios') return null;
+function startOfToday(): Date {
+  const start = new Date();
+  start.setHours(0, 0, 0, 0);
+  return start;
+}
+
+/**
+ * Android : demande aux services Google Play d'enregistrer les pas en arrière-plan.
+ * Faux si c'est impossible (services absents ou anciens, ancienne version de l'app) :
+ * seul le comptage au premier plan reste alors disponible.
+ */
+async function subscribeBackgroundRecording(): Promise<boolean> {
+  if (Platform.OS !== 'android') return true;
   try {
+    const recording = await import('react-native-recording-api');
+    const result = await recording.subscribe();
+    if (result !== 'ready') logger.warn('[Steps] background recording unavailable', { result });
+    return result === 'ready';
+  } catch (error) {
+    logger.warn('[Steps] background recording failed', error);
+    return false;
+  }
+}
+
+/** Total du jour connu du système, ou null s'il n'est pas lisible. */
+async function readRecordedToday(): Promise<number | null> {
+  try {
+    if (Platform.OS === 'android') {
+      const recording = await import('react-native-recording-api');
+      const buckets = await recording.readSteps({ startTime: startOfToday() });
+      return buckets.reduce((total, bucket) => total + bucket.steps, 0);
+    }
     const { Pedometer } = await import('expo-sensors');
-    const start = new Date();
-    start.setHours(0, 0, 0, 0);
-    const result = await Pedometer.getStepCountAsync(start, new Date());
+    const result = await Pedometer.getStepCountAsync(startOfToday(), new Date());
     return result ? result.steps : null;
   } catch (error) {
-    logger.warn('[Steps] midnight baseline unavailable', error);
+    logger.warn('[Steps] recorded total unavailable', error);
     return null;
+  }
+}
+
+async function refreshRecorded(token: number): Promise<void> {
+  const total = await readRecordedToday();
+  if (token !== startToken || total === null) return;
+  const tally = applyRecordedTotal(snapshot.tally, total, todayKey());
+  if (tally !== snapshot.tally) {
+    publish({ tally });
+    schedulePersist();
+  }
+}
+
+function removeLiveSubscription(): void {
+  if (subscription) {
+    subscription.remove();
+    subscription = null;
+  }
+}
+
+/**
+ * Nouvel abonnement au capteur. Il est recréé à chaque retour au premier plan, pour que les pas
+ * marchés entre-temps viennent uniquement de l'historique et ne soient pas comptés deux fois.
+ */
+async function watchLive(token: number): Promise<void> {
+  const { Pedometer } = await import('expo-sensors');
+  if (token !== startToken) return;
+  removeLiveSubscription();
+  publish({ tally: beginSession(snapshot.tally, todayKey(), null) });
+  subscription = Pedometer.watchStepCount((result) => {
+    publish({ tally: applyRawReading(snapshot.tally, result.steps, todayKey()) });
+    schedulePersist();
+  });
+}
+
+function stopForeground(): void {
+  removeLiveSubscription();
+  if (refreshTimer) {
+    clearInterval(refreshTimer);
+    refreshTimer = null;
+  }
+  flushPersist();
+}
+
+async function startForeground(token: number): Promise<void> {
+  await refreshRecorded(token);
+  if (token !== startToken) return;
+  await watchLive(token);
+  if (token !== startToken) return;
+  if (!refreshTimer) {
+    refreshTimer = setInterval(() => void refreshRecorded(token), REFRESH_INTERVAL_MS);
   }
 }
 
@@ -136,17 +224,18 @@ async function start(): Promise<void> {
       return;
     }
 
-    const baseline = await readMidnightBaseline();
+    await subscribeBackgroundRecording();
     if (token !== startToken) return;
 
-    const today = todayKey();
-    publish({ tally: beginSession(snapshot.tally, today, baseline) });
-    schedulePersist();
+    await startForeground(token);
+    if (token !== startToken) return;
 
-    subscription = Pedometer.watchStepCount((result) => {
-      const date = todayKey();
-      publish({ tally: applyRawReading(snapshot.tally, result.steps, date) });
-      schedulePersist();
+    appStateSubscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        void startForeground(token).catch((error) => logger.warn('[Steps] resume failed', error));
+      } else if (state === 'background') {
+        stopForeground();
+      }
     });
 
     publish({ status: 'ready' });
@@ -161,12 +250,9 @@ async function start(): Promise<void> {
 
 function stop(): void {
   startToken++;
-  if (subscription) {
-    subscription.remove();
-    subscription = null;
-    logger.log('[Steps] Subscription removed');
-  }
-  flushPersist();
+  appStateSubscription?.remove();
+  appStateSubscription = null;
+  stopForeground();
 }
 
 /** Un écran qui affiche les pas s'abonne. Le capteur démarre au premier abonné. */
