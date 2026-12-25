@@ -17,9 +17,13 @@ interface Props {
   onFinished: () => void;
 }
 
-/** Écran de chargement affiché le temps réel de la restauration de session. */
+/**
+ * Écran de chargement affiché le temps réel de la restauration de session. Si elle est déjà terminée
+ * à la fin de la vidéo, l'écran reste noir et l'application apparaît directement.
+ */
 export default function LoadingOverlay({ onFinished }: Props) {
   const { isLoading } = useAuth();
+  const [skipped] = useState<boolean>(() => !isLoading);
   const reduceMotion = useReduceMotion();
   const { width: screenWidth } = useWindowDimensions();
   const barWidth = Math.min(screenWidth * 0.4, BAR_MAX_WIDTH);
@@ -31,6 +35,11 @@ export default function LoadingOverlay({ onFinished }: Props) {
   const [revealed, setRevealed] = useState<boolean>(false);
 
   useEffect(() => {
+    if (skipped) onFinished();
+  }, [onFinished, skipped]);
+
+  useEffect(() => {
+    if (skipped) return;
     if (reduceMotion) logoScale.setValue(1);
     const reveal = Animated.parallel([
       Animated.timing(logoOpacity, { toValue: 1, duration: REVEAL_MS, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
@@ -40,11 +49,12 @@ export default function LoadingOverlay({ onFinished }: Props) {
       if (finished) setRevealed(true);
     });
     return () => reveal.stop();
-  }, [logoOpacity, logoScale, reduceMotion]);
+  }, [logoOpacity, logoScale, reduceMotion, skipped]);
 
   const ready = revealed && !isLoading;
 
   useEffect(() => {
+    if (skipped) return;
     if (!ready) {
       const wait = Animated.timing(progress, { toValue: WAIT_TARGET, duration: WAIT_MS, easing: Easing.out(Easing.cubic), useNativeDriver: true });
       wait.start();
@@ -58,7 +68,9 @@ export default function LoadingOverlay({ onFinished }: Props) {
       if (finished) onFinished();
     });
     return () => exit.stop();
-  }, [exitOpacity, onFinished, progress, ready]);
+  }, [exitOpacity, onFinished, progress, ready, skipped]);
+
+  if (skipped) return <View style={styles.root} />;
 
   return (
     <Animated.View style={[styles.root, { opacity: exitOpacity }]} testID="loading.screen">
