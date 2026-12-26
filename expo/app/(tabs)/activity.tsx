@@ -13,6 +13,7 @@ import { ActivityDayStats } from '@/types/fitness';
 import { logger } from '@/utils/logger';
 import { useResponsive } from '@/hooks/useResponsive';
 import { useTodaySteps } from '@/hooks/useTodaySteps';
+import { StepsWeekChart } from '@/components/StepsWeekChart';
 import { DAILY_STEP_GOAL } from '@/lib/stepTally';
 import { touchHitSlop } from '@/lib/a11y';
 import { PressScale } from '@/components/PressScale';
@@ -123,7 +124,7 @@ export default function ActivityScreen() {
   const layout = useResponsive();
   const chartWidth = Math.min(layout.width, layout.contentMaxWidth ?? layout.width) - CHART_SIDE_MARGIN;
 
-  const { steps: totalSteps, status: pedometerStatus } = useTodaySteps();
+  const { steps: totalSteps, week: stepsWeek, status: pedometerStatus } = useTodaySteps();
   const stepProgress = Math.min(totalSteps / DAILY_STEP_GOAL, 1);
 
   useEffect(() => {
@@ -557,6 +558,7 @@ export default function ActivityScreen() {
         </View>
 
         {renderPedometerCard()}
+        {pedometerStatus === 'ready' && <StepsWeekChart week={stepsWeek} />}
 
         {summary.exercisesCompleted === 0 && summary.exerciseMinutes === 0 && summary.totalCalories === 0 ? (
           <View style={[styles.emptyCard, { backgroundColor: theme.colors.surface }]}>

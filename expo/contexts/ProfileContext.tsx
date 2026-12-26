@@ -2,6 +2,7 @@ import createContextHook from '@nkzw/create-context-hook';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { UserProfile, Rank, RankInfo } from '@/types/fitness';
+import { clearStoredSteps } from '@/lib/stepService';
 import { logger } from '@/utils/logger';
 import { secureStorage } from '@/utils/secureStorage';
 import { getAuthUserId } from '@/lib/supabase';
@@ -226,6 +227,7 @@ export const [ProfileProvider, useProfile] = createContextHook(() => {
       setRankUp(null);
       await secureStorage.removeItem(PROFILE_STORAGE_KEY);
       await secureStorage.removeItem(XP_STORAGE_KEY);
+      await clearStoredSteps();
     } catch (error) {
       logger.error('[Profile] clear all error', error);
     }

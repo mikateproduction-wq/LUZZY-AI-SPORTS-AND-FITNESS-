@@ -2,15 +2,19 @@ import { useEffect, useSyncExternalStore } from 'react';
 
 import {
   getStepsSnapshot,
+  getStepsWeek,
   getTodaySteps,
   releaseSteps,
   retainSteps,
   subscribeSteps,
   type StepsStatus,
 } from '@/lib/stepService';
+import type { StepWeek } from '@/lib/stepWeek';
 
 export interface TodaySteps {
   steps: number;
+  /** Pas de chaque jour de la semaine en cours, du lundi au dimanche. */
+  week: StepWeek;
   status: StepsStatus;
 }
 
@@ -30,6 +34,7 @@ export function useTodaySteps(): TodaySteps {
 
   return {
     steps: getTodaySteps(snapshot),
+    week: getStepsWeek(snapshot),
     status: snapshot.status,
   };
 }

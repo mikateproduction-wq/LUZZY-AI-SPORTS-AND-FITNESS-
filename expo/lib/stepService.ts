@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { AppState, Platform, type NativeEventSubscription } from 'react-native';
+import { AppState, Platform, type AppStateStatus, type NativeEventSubscription } from 'react-native';
 
 import {
   applyRawReading,
@@ -11,6 +11,15 @@ import {
   stepsForDate,
   type StepTally,
 } from '@/lib/stepTally';
+import {
+  currentWeek,
+  dayOfWeekStart,
+  emptyWeek,
+  parseStoredWeek,
+  recordDay,
+  weekdayIndex,
+  type StepWeek,
+} from '@/lib/stepWeek';
 import { logger } from '@/utils/logger';
 
 /**
@@ -25,6 +34,7 @@ import { logger } from '@/utils/logger';
  */
 
 const STORAGE_KEY = '@luzzy/steps_today';
+const WEEK_STORAGE_KEY = '@luzzy/steps_week';
 const PERSIST_THROTTLE_MS = 5000;
 /** Relecture de l'historique du système tant que les pas sont affichés. */
 const REFRESH_INTERVAL_MS = 10_000;
@@ -34,6 +44,7 @@ export type StepsStatus = 'idle' | 'loading' | 'ready' | 'unavailable' | 'denied
 export interface StepsSnapshot {
   status: StepsStatus;
   tally: StepTally;
+  week: StepWeek;
 }
 
 type Listener = () => void;
@@ -43,6 +54,7 @@ const listeners = new Set<Listener>();
 let snapshot: StepsSnapshot = {
   status: 'idle',
   tally: emptyTally(localDateKey(new Date())),
+  week: emptyWeek(new Date()),
 };
 let retainCount = 0;
 let subscription: Subscription | null = null;
@@ -52,9 +64,14 @@ let persistTimer: ReturnType<typeof setTimeout> | null = null;
 let pendingPersist = false;
 let refreshTimer: ReturnType<typeof setInterval> | null = null;
 let appStateSubscription: NativeEventSubscription | null = null;
+/** Jour pour lequel les jours précédents de la semaine ont déjà été relus. */
+let pastDaysReadOn: string | null = null;
 
 function publish(next: Partial<StepsSnapshot>): void {
-  snapshot = { ...snapshot, ...next };
+  const merged = { ...snapshot, ...next };
+  // Le total du jour alimente aussi le diagramme de la semaine.
+  const week = recordDay(merged.week, merged.tally.date, merged.tally.steps, new Date());
+  snapshot = { ...merged, week };
   listeners.forEach((listener) => listener());
 }
 
@@ -62,9 +79,10 @@ function todayKey(): string {
   return localDateKey(new Date());
 }
 
-async function writeTally(tally: StepTally): Promise<void> {
+async function writeSnapshot({ tally, week }: StepsSnapshot): Promise<void> {
   try {
     await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(tally));
+    await AsyncStorage.setItem(WEEK_STORAGE_KEY, JSON.stringify(week));
   } catch (error) {
     logger.warn('[Steps] persist failed', error);
   }
@@ -77,7 +95,7 @@ function flushPersist(): void {
   }
   if (pendingPersist) {
     pendingPersist = false;
-    void writeTally(snapshot.tally);
+    void writeSnapshot(snapshot);
   }
 }
 
@@ -95,6 +113,13 @@ async function hydrate(): Promise<void> {
   if (hydrated) return;
   hydrated = true;
   try {
+    const rawWeek = await AsyncStorage.getItem(WEEK_STORAGE_KEY);
+    const week = rawWeek ? parseStoredWeek(JSON.parse(rawWeek)) : null;
+    if (week) publish({ week });
+  } catch (error) {
+    logger.warn('[Steps] week hydrate failed', error);
+  }
+  try {
     const raw = await AsyncStorage.getItem(STORAGE_KEY);
     const parsed = raw ? parseStoredTally(JSON.parse(raw)) : null;
     if (parsed && parsed.date === todayKey()) {
@@ -103,12 +128,6 @@ async function hydrate(): Promise<void> {
   } catch (error) {
     logger.warn('[Steps] hydrate failed', error);
   }
-}
-
-function startOfToday(): Date {
-  const start = new Date();
-  start.setHours(0, 0, 0, 0);
-  return start;
 }
 
 /**
@@ -129,16 +148,16 @@ async function subscribeBackgroundRecording(): Promise<boolean> {
   }
 }
 
-/** Total du jour connu du système, ou null s'il n'est pas lisible. */
-async function readRecordedToday(): Promise<number | null> {
+/** Pas enregistrés par le système entre deux instants, ou null s'ils ne sont pas lisibles. */
+async function readRecorded(startTime: Date, endTime: Date): Promise<number | null> {
   try {
     if (Platform.OS === 'android') {
       const recording = await import('react-native-recording-api');
-      const buckets = await recording.readSteps({ startTime: startOfToday() });
+      const buckets = await recording.readSteps({ startTime, endTime });
       return buckets.reduce((total, bucket) => total + bucket.steps, 0);
     }
     const { Pedometer } = await import('expo-sensors');
-    const result = await Pedometer.getStepCountAsync(startOfToday(), new Date());
+    const result = await Pedometer.getStepCountAsync(startTime, endTime);
     return result ? result.steps : null;
   } catch (error) {
     logger.warn('[Steps] recorded total unavailable', error);
@@ -146,14 +165,37 @@ async function readRecordedToday(): Promise<number | null> {
   }
 }
 
-async function refreshRecorded(token: number): Promise<void> {
-  const total = await readRecordedToday();
-  if (token !== startToken || total === null) return;
-  const tally = applyRecordedTotal(snapshot.tally, total, todayKey());
-  if (tally !== snapshot.tally) {
-    publish({ tally });
+/** Relit, à chaque retour dans l'app, les jours précédents de la semaine, y compris ceux où l'app n'a pas été ouverte. */
+async function refreshPastDays(token: number, now: Date): Promise<void> {
+  const today = localDateKey(now);
+  if (pastDaysReadOn === today) return;
+  pastDaysReadOn = today;
+
+  for (let index = 0; index < weekdayIndex(now); index++) {
+    const start = dayOfWeekStart(now, index);
+    const total = await readRecorded(start, dayOfWeekStart(now, index + 1));
+    if (token !== startToken) {
+      pastDaysReadOn = null;
+      return;
+    }
+    if (total === null) continue;
+    publish({ week: recordDay(snapshot.week, localDateKey(start), total, now) });
     schedulePersist();
   }
+}
+
+async function refreshRecorded(token: number): Promise<void> {
+  const now = new Date();
+  const total = await readRecorded(dayOfWeekStart(now, weekdayIndex(now)), now);
+  if (token !== startToken) return;
+  if (total !== null) {
+    const tally = applyRecordedTotal(snapshot.tally, total, localDateKey(now));
+    if (tally !== snapshot.tally) {
+      publish({ tally });
+      schedulePersist();
+    }
+  }
+  await refreshPastDays(token, now);
 }
 
 function removeLiveSubscription(): void {
@@ -180,6 +222,7 @@ async function watchLive(token: number): Promise<void> {
 
 function stopForeground(): void {
   removeLiveSubscription();
+  pastDaysReadOn = null;
   if (refreshTimer) {
     clearInterval(refreshTimer);
     refreshTimer = null;
@@ -188,12 +231,36 @@ function stopForeground(): void {
 }
 
 async function startForeground(token: number): Promise<void> {
+  // Redemandé à chaque retour : sans effet si l'enregistrement est actif, et le rétablit s'il a été perdu.
+  await subscribeBackgroundRecording();
+  if (token !== startToken) return;
   await refreshRecorded(token);
   if (token !== startToken) return;
   await watchLive(token);
   if (token !== startToken) return;
   if (!refreshTimer) {
     refreshTimer = setInterval(() => void refreshRecorded(token), REFRESH_INTERVAL_MS);
+  }
+}
+
+/** Autorisation accordée entre-temps dans les réglages du téléphone : le compteur redémarre sans relancer l'app. */
+async function restartIfAllowed(): Promise<void> {
+  const token = startToken;
+  const { Pedometer } = await import('expo-sensors');
+  const permission = await Pedometer.getPermissionsAsync();
+  if (token === startToken && permission.granted) await start();
+}
+
+function handleAppState(state: AppStateStatus): void {
+  if (state === 'background') {
+    stopForeground();
+    return;
+  }
+  if (state !== 'active') return;
+  if (snapshot.status === 'ready') {
+    startForeground(startToken).catch((error) => logger.warn('[Steps] resume failed', error));
+  } else if (snapshot.status === 'denied' || snapshot.status === 'unavailable') {
+    restartIfAllowed().catch((error) => logger.warn('[Steps] restart failed', error));
   }
 }
 
@@ -205,6 +272,9 @@ async function start(): Promise<void> {
     return;
   }
 
+  if (!appStateSubscription) {
+    appStateSubscription = AppState.addEventListener('change', handleAppState);
+  }
   publish({ status: 'loading' });
   await hydrate();
 
@@ -224,19 +294,8 @@ async function start(): Promise<void> {
       return;
     }
 
-    await subscribeBackgroundRecording();
-    if (token !== startToken) return;
-
     await startForeground(token);
     if (token !== startToken) return;
-
-    appStateSubscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active') {
-        void startForeground(token).catch((error) => logger.warn('[Steps] resume failed', error));
-      } else if (state === 'background') {
-        stopForeground();
-      }
-    });
 
     publish({ status: 'ready' });
     logger.log('[Steps] Live subscription started');
@@ -285,4 +344,22 @@ export function getStepsSnapshot(): StepsSnapshot {
 /** Total du jour en cours, zéro si le cumul concerne un autre jour. */
 export function getTodaySteps(current: StepsSnapshot): number {
   return stepsForDate(current.tally, todayKey());
+}
+
+/** Semaine en cours, vide si les données concernent une semaine passée. */
+export function getStepsWeek(current: StepsSnapshot): StepWeek {
+  return currentWeek(current.week, new Date());
+}
+
+/** Efface les pas gardés par l'app (déconnexion ou suppression du compte). */
+export async function clearStoredSteps(): Promise<void> {
+  if (persistTimer) {
+    clearTimeout(persistTimer);
+    persistTimer = null;
+  }
+  pendingPersist = false;
+  snapshot = { ...snapshot, tally: { ...emptyTally(todayKey()), lastRaw: snapshot.tally.lastRaw }, week: emptyWeek(new Date()) };
+  listeners.forEach((listener) => listener());
+  await AsyncStorage.removeItem(STORAGE_KEY);
+  await AsyncStorage.removeItem(WEEK_STORAGE_KEY);
 }
