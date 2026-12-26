@@ -52,11 +52,10 @@ interface SchedulePlan {
   streakDays: number;
 }
 
-/** Replanifie les rappels et renvoie la date du prochain, ou null s'ils sont désactivés. */
-async function applySchedule({ prefs, language, trainedToday, streakDays }: SchedulePlan): Promise<Date | null> {
+async function applySchedule({ prefs, language, trainedToday, streakDays }: SchedulePlan): Promise<void> {
   if (!prefs.enabled) {
     await Notifications.cancelAllScheduledNotificationsAsync();
-    return null;
+    return;
   }
 
   // Un rappel dont l'heure vient de passer peut encore être livré : seuls les autres sont remplacés.
@@ -86,7 +85,6 @@ async function applySchedule({ prefs, language, trainedToday, streakDays }: Sche
     });
   }
   logger.log('[Notifications] reminders scheduled', { count: reminders.length });
-  return reminders[0]?.date ?? null;
 }
 
 export const [NotificationProvider, useNotifications] = createContextHook(() => {
@@ -95,9 +93,6 @@ export const [NotificationProvider, useNotifications] = createContextHook(() => 
   const [prefs, setPrefs] = useState<NotifPreferences>(DEFAULT_PREFS);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [permissionGranted, setPermissionGranted] = useState<boolean>(false);
-  const [permissionChecked, setPermissionChecked] = useState<boolean>(false);
-  const [channelBlocked, setChannelBlocked] = useState<boolean>(false);
-  const [nextReminder, setNextReminder] = useState<Date | null>(null);
   const [foregroundTick, setForegroundTick] = useState<number>(0);
   // File d'attente : deux replanifications simultanées créeraient des rappels en double.
   const queueRef = useRef<Promise<void>>(Promise.resolve());
@@ -107,14 +102,8 @@ export const [NotificationProvider, useNotifications] = createContextHook(() => 
     try {
       const { status } = await Notifications.getPermissionsAsync();
       setPermissionGranted(status === 'granted');
-      if (Platform.OS === 'android') {
-        const channel = await Notifications.getNotificationChannelAsync(CHANNEL_ID);
-        setChannelBlocked(channel?.importance === Notifications.AndroidImportance.NONE);
-      }
     } catch (error) {
       logger.error('[Notifications] permission check error', error);
-    } finally {
-      setPermissionChecked(true);
     }
   }, []);
 
@@ -174,7 +163,7 @@ export const [NotificationProvider, useNotifications] = createContextHook(() => 
     if (prefs.enabled && !permissionGranted) return;
     const plan: SchedulePlan = { prefs, language, trainedToday, streakDays: streak };
     queueRef.current = queueRef.current
-      .then(async () => setNextReminder(await applySchedule(plan)))
+      .then(() => applySchedule(plan))
       .catch((error) => logger.error('[Notifications] scheduling error', error));
   }, [prefs, language, trainedToday, streak, isLoading, isActivityLoading, permissionGranted, foregroundTick]);
 
@@ -218,29 +207,8 @@ export const [NotificationProvider, useNotifications] = createContextHook(() => 
     [prefs, savePreferences]
   );
 
-  /** Affiche tout de suite une notification, par le même canal que les rappels ; false si elle est impossible. */
-  const sendTest = useCallback(async (): Promise<boolean> => {
-    if (Platform.OS === 'web') return false;
-    if (!permissionGranted && !(await requestPermission())) return false;
-    try {
-      const { title, body } = reminderText(language, 'start', 0);
-      await queueRef.current;
-      await Notifications.scheduleNotificationAsync({
-        content: { title, body, sound: true },
-        trigger: Platform.OS === 'android' ? { channelId: CHANNEL_ID } : null,
-      });
-      return true;
-    } catch (error) {
-      logger.error('[Notifications] test error', error);
-      return false;
-    }
-  }, [language, permissionGranted, requestPermission]);
-
-  /** Rappels activés dans l'app mais bloqués dans les réglages du téléphone. */
-  const isBlocked = prefs.enabled && permissionChecked && (!permissionGranted || channelBlocked);
-
   return useMemo(
-    () => ({ prefs, isLoading, permissionGranted, enableReminders, toggleEnabled, updateTime, requestPermission, sendTest, isBlocked, nextReminder }),
-    [prefs, isLoading, permissionGranted, enableReminders, toggleEnabled, updateTime, requestPermission, sendTest, isBlocked, nextReminder]
+    () => ({ prefs, isLoading, permissionGranted, enableReminders, toggleEnabled, updateTime, requestPermission }),
+    [prefs, isLoading, permissionGranted, enableReminders, toggleEnabled, updateTime, requestPermission]
   );
 });

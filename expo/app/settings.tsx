@@ -8,7 +8,6 @@ import {
   Platform,
   Switch,
   Image,
-  Linking,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -29,7 +28,7 @@ export default function SettingsScreen() {
   const { theme, changeTheme, availableThemes } = useTheme();
   const { language, changeLanguage, availableLanguages, t } = useLanguage();
   const { showError } = useDialog();
-  const { prefs, toggleEnabled, updateTime, sendTest, isBlocked, nextReminder } = useNotifications();
+  const { prefs, toggleEnabled, updateTime } = useNotifications();
   const { user } = useAuth();
   const router = useRouter();
 
@@ -60,20 +59,6 @@ export default function SettingsScreen() {
     } else if (result && value) {
       void showError(t('settings.notifSaved'), t('settings.notifications'));
     }
-  };
-
-  const handleTestNotification = async () => {
-    if (!(await sendTest())) {
-      void showError(t('settings.notifPermissionDenied'), t('settings.notifications'));
-    }
-  };
-
-  const nextReminderText = (): string | null => {
-    if (!prefs.enabled || isBlocked || !nextReminder) return null;
-    const isToday = nextReminder.toDateString() === new Date().toDateString();
-    return t(isToday ? 'settings.notifNextToday' : 'settings.notifNextTomorrow', {
-      time: formatTime(nextReminder.getHours(), nextReminder.getMinutes()),
-    });
   };
 
   const formatTime = (h: number, m: number) => {
@@ -307,41 +292,6 @@ export default function SettingsScreen() {
               accessibilityLabel={t('settings.notifications')}
             />
           </View>
-
-          {isBlocked && (
-            <View style={[styles.notifNotice, { borderColor: theme.colors.error }]} accessibilityRole="alert">
-              <Text style={[styles.notifHint, { color: theme.colors.text }]}>{t('settings.notifBlocked')}</Text>
-              <TouchableOpacity
-                style={[styles.notifAction, { borderColor: theme.colors.error }]}
-                onPress={() => void Linking.openSettings()}
-                accessibilityRole="button"
-                hitSlop={touchHitSlop(40)}
-              >
-                <Text style={[styles.timePresetText, { color: theme.colors.text }]}>{t('settings.notifOpenSettings')}</Text>
-              </TouchableOpacity>
-            </View>
-          )}
-
-          {nextReminderText() && (
-            <Text style={[styles.notifNext, { color: theme.colors.text }]}>{nextReminderText()}</Text>
-          )}
-
-          {prefs.enabled && !isBlocked && Platform.OS !== 'web' && (
-            <View style={styles.notifTest}>
-              {Platform.OS === 'android' && (
-                <Text style={[styles.notifHint, { color: theme.colors.textSecondary }]}>{t('settings.notifDelayHint')}</Text>
-              )}
-              <TouchableOpacity
-                style={[styles.notifAction, { borderColor: theme.colors.primary }]}
-                onPress={() => void handleTestNotification()}
-                accessibilityRole="button"
-                hitSlop={touchHitSlop(40)}
-                testID="settings.notifTest"
-              >
-                <Text style={[styles.timePresetText, { color: theme.colors.primary }]}>{t('settings.notifTest')}</Text>
-              </TouchableOpacity>
-            </View>
-          )}
 
           {notifExpanded && (
             <View style={styles.notifExpandedContent}>
@@ -590,33 +540,6 @@ const styles = StyleSheet.create({
   notifToggleLabel: {
     fontSize: 15,
     fontWeight: '600' as const,
-  },
-  notifNotice: {
-    marginTop: 12,
-    padding: 14,
-    borderRadius: 12,
-    borderWidth: 1,
-    gap: 10,
-  },
-  notifNext: {
-    fontSize: 14,
-    fontWeight: '600' as const,
-    marginTop: 12,
-  },
-  notifTest: {
-    marginTop: 8,
-    gap: 10,
-  },
-  notifHint: {
-    fontSize: 13,
-    lineHeight: 18,
-  },
-  notifAction: {
-    alignSelf: 'flex-start' as const,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 10,
-    borderWidth: 1,
   },
   notifExpandedContent: {
     marginTop: 16,
