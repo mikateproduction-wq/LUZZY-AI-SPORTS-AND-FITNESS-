@@ -41,3 +41,37 @@ export function planReminders({ now, hour, minute, trainedToday, streakDays }: R
 
   return planned;
 }
+
+/**
+ * Android livre un rappel avec un retard (jusqu'à une heure, davantage en économie d'énergie).
+ * Au-delà de ce délai, un rappel non livré est considéré comme perdu.
+ */
+export const LATE_DELIVERY_WINDOW_MS = 2 * 60 * 60 * 1000;
+
+const pad = (value: number): string => String(value).padStart(2, '0');
+
+/** Identifiant stable d'un rappel : le même jour à la même heure donne toujours la même valeur. */
+export function reminderId(date: Date): string {
+  const day = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  return `reminder-${day}-${pad(date.getHours())}${pad(date.getMinutes())}`;
+}
+
+/**
+ * Rappel dont l'heure est passée mais que le système peut encore livrer : il ne doit pas être annulé
+ * quand l'utilisateur ouvre l'app. Null si l'heure n'est pas passée, si le délai est dépassé ou si la
+ * séance du jour est déjà faite.
+ */
+export function lateReminderId({
+  now,
+  hour,
+  minute,
+  trainedToday,
+}: Pick<ReminderInput, 'now' | 'hour' | 'minute' | 'trainedToday'>): string | null {
+  if (trainedToday) return null;
+  for (const offset of [0, -1]) {
+    const due = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset, hour, minute, 0, 0);
+    const late = now.getTime() - due.getTime();
+    if (late >= 0 && late <= LATE_DELIVERY_WINDOW_MS) return reminderId(due);
+  }
+  return null;
+}

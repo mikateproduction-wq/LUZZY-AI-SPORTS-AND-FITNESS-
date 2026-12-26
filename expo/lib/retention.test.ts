@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import { NOTIFICATION_COPY, pluralCategory, reminderText } from '@/constants/notificationCopy';
 import { EXERCISES } from '@/data/exercises';
 import { buildQuickSession, buildWeekPlan, daysSinceLastSession, planDayNumber, weeklySessionCount } from '@/lib/plan';
-import { planReminders, REMINDER_HORIZON_DAYS } from '@/lib/reminderPlanner';
+import { lateReminderId, planReminders, REMINDER_HORIZON_DAYS, reminderId } from '@/lib/reminderPlanner';
 import { compareWithHistory, computeSessionXp } from '@/lib/sessionSummary';
 
 const now = new Date(2026, 11, 22, 8, 0);
@@ -23,6 +23,22 @@ describe('rappels', () => {
   });
   test('sans série, message de départ', () => {
     expect(planReminders({ ...base, trainedToday: false, streakDays: 0 })[0].kind).toBe('start');
+  });
+  test("un rappel en retard n'est pas annulé à l'ouverture de l'app", () => {
+    const due = new Date(2026, 11, 22, 18, 0);
+    const input = { hour: 18, minute: 0, trainedToday: false };
+    expect(lateReminderId({ ...input, now: new Date(2026, 11, 22, 18, 20) })).toBe(reminderId(due));
+    expect(lateReminderId({ ...input, now: new Date(2026, 11, 22, 17, 59) })).toBeNull();
+    expect(lateReminderId({ ...input, now: new Date(2026, 11, 22, 20, 1) })).toBeNull();
+    expect(lateReminderId({ ...input, now: new Date(2026, 11, 22, 18, 20), trainedToday: true })).toBeNull();
+  });
+  test('retard qui passe minuit', () => {
+    const now = new Date(2026, 11, 23, 0, 10);
+    expect(lateReminderId({ now, hour: 23, minute: 30, trainedToday: false })).toBe('reminder-2026-12-22-2330');
+  });
+  test('identifiants uniques sur tout le plan', () => {
+    const ids = planReminders({ ...base, trainedToday: false, streakDays: 0 }).map((r) => reminderId(r.date));
+    expect(new Set(ids).size).toBe(REMINDER_HORIZON_DAYS);
   });
   test('16 langues et pluriels', () => {
     expect(Object.keys(NOTIFICATION_COPY)).toHaveLength(16);
