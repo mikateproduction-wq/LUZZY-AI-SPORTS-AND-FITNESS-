@@ -6,8 +6,8 @@
  * - user_fitness_profiles: local profile wins if present (user just edited
  *   it), remote fills the gap on a fresh install.
  * - daily_activity: per-metric max merge — neither side can lose progress.
- * - user_xp: monotonic — XP can only ever go UP (max of local and remote);
- *   `rank` is computed server-side and never written by the client.
+ * - user_xp: server authority — complete_exercise() computes XP from finished
+ *   sessions; the app only shows it, plus sessions still waiting to be sent.
  */
 
 import { clampWeeklyGoal } from "@/lib/plan";
@@ -181,7 +181,7 @@ export async function pushDailyActivity(
 }
 
 // ---------------------------------------------------------------------------
-// user_xp — monotonic, rank is computed server-side
+// user_xp — written by the server only
 // ---------------------------------------------------------------------------
 
 export interface UserXpRow {
@@ -199,19 +199,26 @@ export async function pullUserXp(
   return { data: data?.[0] ?? null, error };
 }
 
+export type CompleteExerciseStatus = "ok" | "duplicate" | "overlap" | "expired" | "unknown_exercise";
+
 /**
- * Push the local XP. The server (rpc sync_xp) is the only writer of user_xp: it never
- * lowers XP and grants at most 1000 XP per UTC day, whatever value is sent.
+ * Enregistre une séance terminée. Le serveur fixe la durée, les calories et l'XP ; il refuse deux séances
+ * qui se chevauchent. `sessionId` rend l'appel répétable sans double gain.
  */
-export async function pushUserXp(xp: number): Promise<SupabaseError | null> {
-  const { error } = await supabaseRequest("rpc/sync_xp", {
-    method: "POST",
-    body: { p_xp: clampInt(xp, 0, 1_000_000) },
-  });
+export async function completeExercise(
+  sessionId: string,
+  exerciseKey: string,
+  secondsAgo: number
+): Promise<{ data: { status: CompleteExerciseStatus; xp: number; gained: number } | null; error: SupabaseError | null }> {
+  const { data, error } = await supabaseRequest<{ status: CompleteExerciseStatus; xp: number; gained: number }[]>(
+    "rpc/complete_exercise",
+    { method: "POST", body: { p_session_id: sessionId, p_exercise_key: exerciseKey, p_seconds_ago: secondsAgo } }
+  );
   if (error) {
-    logger.error("[Sync] pushUserXp failed", { status: error.status, code: error.code });
+    logger.error("[Sync] completeExercise failed", { status: error.status, code: error.code });
+    return { data: null, error };
   }
-  return error;
+  return { data: data?.[0] ?? null, error: null };
 }
 
 // ---------------------------------------------------------------------------
@@ -279,7 +286,7 @@ export async function pullStreak(
 }
 
 // ---------------------------------------------------------------------------
-// exercise_sessions — historique des séances (lecture et ajout, RLS : ses lignes)
+// exercise_sessions — historique des séances (lecture seule, RLS : ses lignes)
 // ---------------------------------------------------------------------------
 
 /** Dates des séances d'un exercice, de la plus récente à la plus ancienne. */
@@ -296,25 +303,4 @@ export async function pullExerciseHistory(
   });
   if (error) return { data: null, error };
   return { data: (data ?? []).map((row) => row.completed_at), error: null };
-}
-
-/** user_id et completed_at sont fixés par le serveur. */
-export async function pushExerciseSession(
-  exerciseKey: string,
-  durationMinutes: number,
-  calories: number
-): Promise<SupabaseError | null> {
-  const { error } = await supabaseRequest("exercise_sessions", {
-    method: "POST",
-    prefer: "return=minimal",
-    body: {
-      exercise_key: exerciseKey,
-      duration_minutes: clampInt(durationMinutes, 1, 180),
-      calories: clampInt(calories, 0, 2000),
-    },
-  });
-  if (error) {
-    logger.error("[Sync] pushExerciseSession failed", { status: error.status, code: error.code });
-  }
-  return error;
 }

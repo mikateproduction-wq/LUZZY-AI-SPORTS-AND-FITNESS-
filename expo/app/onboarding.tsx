@@ -1,19 +1,17 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
   TextInput,
   Pressable,
   ScrollView,
-  Modal,
-  FlatList,
   StyleSheet,
   KeyboardAvoidingView,
   Platform,
-  SafeAreaView,
   Animated,
   Switch,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 
 import { useAuth } from '@/contexts/AuthContext';
@@ -21,15 +19,15 @@ import { useNotifications } from '@/contexts/NotificationContext';
 import { useProfile } from '@/contexts/ProfileContext';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useTheme } from '@/contexts/ThemeContext';
-import { UN_COUNTRIES, getCountry, type Country } from '@/data/countries';
+import type { Country } from '@/data/countries';
 import { countryFlag } from '@/utils/countryFlag';
-import { CONTINENT_KEYS } from '@/constants/i18n';
 import { createProfile, checkPseudoAvailable } from '@/lib/supabase';
 import { validatePseudo, normalizePseudo, PSEUDO_MIN, PSEUDO_MAX } from '@/utils/pseudo';
 import { sanitizeName } from '@/utils/validation';
 import { touchHitSlop } from '@/lib/a11y';
 import { logger } from '@/utils/logger';
 import { AnimatedBar } from '@/components/AnimatedBar';
+import { CountryPickerModal } from '@/components/CountryPickerModal';
 import { AnimatedCheck } from '@/components/AnimatedCheck';
 import { useReduceMotion } from '@/hooks/useReduceMotion';
 import { ShakeView } from '@/components/ShakeView';
@@ -58,7 +56,6 @@ export default function OnboardingScreen() {
   const { enableReminders } = useNotifications();
   const [reminderOn, setReminderOn] = useState(false);
   const [reminderHour, setReminderHour] = useState<number>(18);
-  const [countryQuery, setCountryQuery] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [pseudoShake, setPseudoShake] = useState(0);
   const [formError, setFormError] = useState<string | null>(null);
@@ -112,12 +109,6 @@ export default function OnboardingScreen() {
     }, WELCOME_DURATION_MS);
     return () => clearTimeout(timer);
   }, [welcomeVisible, refreshProfile, router]);
-
-  const filteredCountries = useMemo(() => {
-    const q = countryQuery.trim().toLowerCase();
-    if (!q) return UN_COUNTRIES;
-    return UN_COUNTRIES.filter((c) => c.name.toLowerCase().includes(q) || c.code.toLowerCase() === q);
-  }, [countryQuery]);
 
   const pseudoMessage: Record<PseudoState, string> = {
     idle: `${PSEUDO_MIN}–${PSEUDO_MAX}`,
@@ -339,50 +330,14 @@ export default function OnboardingScreen() {
         <Confetti trigger={welcomeVisible ? 1 : 0} />
       </Animated.View>
 
-      <Modal visible={pickerOpen} animationType="slide" onRequestClose={() => setPickerOpen(false)}>
-        <SafeAreaView style={[styles.safe, { backgroundColor: theme.colors.background }]}>
-          <View style={styles.pickerHeader}>
-            <TextInput
-              value={countryQuery}
-              onChangeText={setCountryQuery}
-              placeholder={t('form.countrySearch')}
-              accessibilityLabel={t('form.countrySearch')}
-              placeholderTextColor={theme.colors.textSecondary}
-              autoCorrect={false}
-              style={[...inputStyle, styles.flex]}
-            />
-            <Pressable
-              onPress={() => setPickerOpen(false)}
-              accessibilityRole="button"
-              style={styles.closeButton}
-              hitSlop={touchHitSlop(34)}
-            >
-              <Text style={{ color: theme.colors.primary, fontWeight: '600' }}>{t('common.close')}</Text>
-            </Pressable>
-          </View>
-          <FlatList
-            data={filteredCountries}
-            keyExtractor={(item) => item.code}
-            initialNumToRender={30}
-            renderItem={({ item }) => (
-              <Pressable
-                onPress={() => {
-                  setCountry(getCountry(item.code));
-                  setPickerOpen(false);
-                  setCountryQuery('');
-                }}
-                accessibilityRole="button"
-                style={[styles.countryRow, { borderBottomColor: theme.colors.border }]}
-              >
-                <Text style={{ color: theme.colors.text, flex: 1 }}>{`${countryFlag(item.code)}  ${item.name}`}</Text>
-                <Text style={{ color: theme.colors.textSecondary, fontSize: 12 }}>
-                  {t(CONTINENT_KEYS[item.continent])}
-                </Text>
-              </Pressable>
-            )}
-          />
-        </SafeAreaView>
-      </Modal>
+      <CountryPickerModal
+        visible={pickerOpen}
+        onClose={() => setPickerOpen(false)}
+        onSelect={(selected) => {
+          setCountry(selected);
+          setPickerOpen(false);
+        }}
+      />
     </SafeAreaView>
   );
 }
@@ -424,13 +379,4 @@ const styles = StyleSheet.create({
   error: { fontSize: 14, marginTop: 16 },
   submit: { marginTop: 28, borderRadius: 14, paddingVertical: 16, alignItems: 'center' },
   submitText: { color: '#FFFFFF', fontSize: 16, fontWeight: '700' },
-  pickerHeader: { flexDirection: 'row', alignItems: 'center', padding: 16, gap: 12 },
-  closeButton: { paddingHorizontal: 8, paddingVertical: 8 },
-  countryRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 14,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
 });

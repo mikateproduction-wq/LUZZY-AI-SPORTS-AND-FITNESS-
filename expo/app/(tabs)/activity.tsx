@@ -1,9 +1,9 @@
 import React, { useCallback, useMemo, useState, useEffect } from 'react';
-import { LineChart, BarChart, PieChart as RNPieChart } from 'react-native-chart-kit';
+import { LineChart, BarChart } from 'react-native-chart-kit';
 import { AnimatedReveal } from '@/components/AnimatedReveal';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Animated, Easing, Platform, TextInput, ActivityIndicator, RefreshControl, Share } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Activity, Flame, BarChart3, TrendingUp, PieChart, Footprints, ArrowRightLeft, Share2 } from 'lucide-react-native';
+import { Activity, Flame, BarChart3, TrendingUp, Footprints, ArrowRightLeft, Share2 } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
 
 import { useTheme } from '@/contexts/ThemeContext';
@@ -16,6 +16,8 @@ import { useTodaySteps } from '@/hooks/useTodaySteps';
 import { StepsWeekChart } from '@/components/StepsWeekChart';
 import { DAILY_STEP_GOAL } from '@/lib/stepTally';
 import { touchHitSlop } from '@/lib/a11y';
+import { hexToRgba, monthChart, weekChart } from '@/lib/activityChart';
+import { useDialog } from '@/components/DialogProvider';
 import { PressScale } from '@/components/PressScale';
 import { EmptyState } from '@/components/EmptyState';
 import { AnimatedNumber } from '@/components/AnimatedNumber';
@@ -48,7 +50,7 @@ function sumStats(items: ActivityDayStats[]) {
 
 const CHART_SIDE_MARGIN = 60;
 
-const CHART_TYPES = ['bar', 'line', 'pie'] as const;
+const CHART_TYPES = ['bar', 'line'] as const;
 type ChartType = (typeof CHART_TYPES)[number];
 const CHART_BUTTON_SIZE = 48;
 const CHART_BUTTON_GAP = 10;
@@ -108,6 +110,17 @@ export default function ActivityScreen() {
   const { t } = useLanguage();
   const { today, week, month, isLoading, resetToday, refresh } = useActivity();
   const router = useRouter();
+  const { showConfirm } = useDialog();
+
+  const confirmReset = async () => {
+    const confirmed = await showConfirm({
+      title: t('activity.resetTitle'),
+      message: t('activity.resetMessage'),
+      confirmLabel: t('activity.reset'),
+      destructive: true,
+    });
+    if (confirmed) resetToday();
+  };
 
   const [range, setRange] = useState<Range>('today');
   const [chartType, setChartType] = useState<ChartType>('bar');
@@ -156,15 +169,14 @@ export default function ActivityScreen() {
   }, [chartIndex, chartType, reduceMotion]);
 
   const pillTranslate = chartIndex.interpolate({
-    inputRange: [0, 1, 2],
-    outputRange: [0, CHART_STEP, CHART_STEP * 2],
+    inputRange: [0, 1],
+    outputRange: [0, CHART_STEP],
   });
 
   const chartOptions = useMemo(
     () => [
       { id: 'bar' as const, Icon: BarChart3, label: t('a11y.chartBar') },
       { id: 'line' as const, Icon: TrendingUp, label: t('a11y.chartLine') },
-      { id: 'pie' as const, Icon: PieChart, label: t('a11y.chartPie') },
     ],
     [t]
   );
@@ -231,52 +243,16 @@ export default function ActivityScreen() {
       };
     }
 
-    const items = range === 'week' ? week.slice(-7) : month.slice(-7);
-    return {
-      labels: items.map((d, i) => {
-        if (range === 'week') return weekdayLabels[i] ?? `${i + 1}`;
-        const date = new Date(d.dateKey);
-        return `${date.getDate()}/${date.getMonth() + 1}`;
-      }),
-      datasets: [{
-        data: items.map(d => d.exerciseMinutes || 0),
-      }],
-    };
+    const { labels, values } = range === 'week' ? weekChart(week, weekdayLabels) : monthChart(month);
+    return { labels, datasets: [{ data: values }] };
   }, [month, range, summary, week, totalSteps, weekdayLabels, t]);
-
-  const pieData = useMemo(() => [
-    {
-      name: t('activity.exerciseMinutes'),
-      value: summary.exerciseMinutes || 1,
-      color: theme.colors.success,
-      legendFontColor: theme.colors.text,
-    },
-    {
-      name: t('activity.exercisesCompleted'),
-      value: (summary.exercisesCompleted * 10) || 1,
-      color: theme.colors.primary,
-      legendFontColor: theme.colors.text,
-    },
-    {
-      name: t('activity.calories'),
-      value: Math.round(summary.totalCalories / 10) || 1,
-      color: theme.colors.error,
-      legendFontColor: theme.colors.text,
-    },
-    {
-      name: t('activity.steps'),
-      value: Math.round(totalSteps / 100) || 1,
-      color: '#4ECDC4',
-      legendFontColor: theme.colors.text,
-    },
-  ], [summary, theme.colors, totalSteps, t]);
 
   const chartConfig = {
     backgroundColor: theme.colors.surface,
     backgroundGradientFrom: theme.colors.surface,
     backgroundGradientTo: theme.colors.surface,
     decimalPlaces: 0,
-    color: (opacity = 1) => `rgba(${theme.colors.primary === '#FF6B35' ? '255, 107, 53' : theme.colors.primary === '#4ECDC4' ? '78, 205, 196' : '99, 102, 241'}, ${opacity})`,
+    color: (opacity = 1) => hexToRgba(theme.colors.primary, opacity),
     labelColor: () => theme.colors.textSecondary,
     style: {
       borderRadius: 16,
@@ -438,7 +414,7 @@ export default function ActivityScreen() {
           </TouchableOpacity>
           <TouchableOpacity
             style={[styles.resetButton, { backgroundColor: theme.colors.surface }]}
-            onPress={() => resetToday()}
+            onPress={() => void confirmReset()}
             testID="activity.reset"
             hitSlop={touchHitSlop(40)}
             accessibilityRole="button"
@@ -530,18 +506,6 @@ export default function ActivityScreen() {
                   bezier
                   yAxisSuffix=""
                   fromZero
-                />
-              )}
-              {chartType === 'pie' && (
-                <RNPieChart
-                  data={pieData}
-                  width={chartWidth}
-                  height={220}
-                  chartConfig={chartConfig}
-                  accessor="value"
-                  backgroundColor="transparent"
-                  paddingLeft="15"
-                  style={styles.chart}
                 />
               )}
             </AnimatedReveal>

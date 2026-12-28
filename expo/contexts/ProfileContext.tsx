@@ -1,17 +1,23 @@
 import createContextHook from '@nkzw/create-context-hook';
+import * as Crypto from 'expo-crypto';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 
 import { UserProfile, Rank, RankInfo } from '@/types/fitness';
 import { clearStoredSteps } from '@/lib/stepService';
 import { logger } from '@/utils/logger';
 import { secureStorage } from '@/utils/secureStorage';
+import { useAuth } from '@/contexts/AuthContext';
 import { getAuthUserId } from '@/lib/supabase';
 import { rankIncreased } from '@/lib/motion';
-import { pullUserXp, pushUserXp, pullFitnessProfile, pushFitnessProfile, rowToUserProfile } from '@/lib/supabaseSync';
+import { displayedXp, parsePending, secondsSince, type PendingSession } from '@/lib/pendingSessions';
+import { completeExercise, pullUserXp, pullFitnessProfile, pushFitnessProfile, rowToUserProfile } from '@/lib/supabaseSync';
 
 const PROFILE_STORAGE_KEY = '@fitness_profile';
 const XP_STORAGE_KEY = '@fitness_xp';
-const MAX_STORED_XP = 50_000;
+const PENDING_STORAGE_KEY = '@fitness_pending_sessions';
+/** Même plafond que la contrainte de user_xp. */
+const MAX_STORED_XP = 1_000_000;
 const MAX_XP_GAIN_PER_SESSION = 250;
 
 const RANK_THRESHOLDS: { rank: Rank; minXp: number }[] = [
@@ -63,6 +69,8 @@ function getRankInfo(xp: number): RankInfo {
 }
 
 export const [ProfileProvider, useProfile] = createContextHook(() => {
+  const { user } = useAuth();
+  const userId = user?.id ?? null;
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [xp, setXp] = useState<number>(0);
   // Miroir synchrone de l'XP : permet de comparer l'ancien rang sans effet de bord dans un setState.
@@ -70,16 +78,29 @@ export const [ProfileProvider, useProfile] = createContextHook(() => {
   // Rang nouvellement atteint après une séance terminée (null = aucune annonce en cours).
   const [rankUp, setRankUp] = useState<Rank | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const localReady = useRef<Promise<void>>(Promise.resolve());
+  // Une seule synchronisation à la fois : la file n'est jamais lue et réécrite en parallèle.
+  const syncQueue = useRef<Promise<unknown>>(Promise.resolve());
 
   useEffect(() => {
     // secureStorage.getItem migre automatiquement les anciens formats en clair vers le stockage sécurisé
     // puis détruit les copies plain-text.
-    void (async () => {
+    localReady.current = (async () => {
       await loadProfile();
       await loadXp();
-      await syncFromCloud();
     })();
   }, []);
+
+  // Relancé à chaque connexion : l'XP et le profil d'un compte arrivent sans redémarrer l'app.
+  useEffect(() => {
+    if (!userId) return;
+    void localReady.current.then(syncFromCloud).then(syncSessions);
+    // Les séances faites hors connexion partent au retour dans l'app.
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void syncSessions();
+    });
+    return () => subscription.remove();
+  }, [userId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const loadProfile = async () => {
     try {
@@ -146,13 +167,71 @@ export const [ProfileProvider, useProfile] = createContextHook(() => {
     if (rankIncreased(getRankInfo(previous).rank, nextRank, RANK_ORDER)) {
       setRankUp(nextRank);
     }
-
-    // Mirror XP up — server-side guard keeps it monotonic (never decreases).
-    void (async () => {
-      const userId = await getAuthUserId();
-      if (userId) await pushUserXp(next);
-    })();
   }, [applyXp, persistXp]);
+
+  const readPending = async (): Promise<PendingSession[]> =>
+    parsePending(await secureStorage.getItem(PENDING_STORAGE_KEY), Date.now());
+
+  const enqueueSync = <T,>(task: () => Promise<T>): Promise<T | null> => {
+    const run = syncQueue.current.then(task).catch((error: unknown) => {
+      logger.error('[Profile] session sync error', error);
+      return null;
+    });
+    syncQueue.current = run;
+    return run;
+  };
+
+  /**
+   * Envoie les séances en attente, puis affiche l'XP du serveur. Une séance reste dans la file tant que
+   * le serveur n'a pas répondu ; son identifiant évite de la compter deux fois.
+   */
+  const syncSessions = (): Promise<Map<string, number> | null> =>
+    enqueueSync(async () => {
+      const gains = new Map<string, number>();
+      const currentUserId = await getAuthUserId();
+      if (!currentUserId) return gains;
+
+      let pending = await readPending();
+      let serverXp: number | null = null;
+      for (const session of pending.filter((s) => s.userId === currentUserId)) {
+        const { data, error } = await completeExercise(
+          session.id,
+          session.exerciseKey,
+          secondsSince(session.completedAt, Date.now())
+        );
+        if (error || !data) break;
+        if (data.status !== 'ok') logger.warn('[Profile] session not credited', { status: data.status });
+        serverXp = data.xp;
+        gains.set(session.id, data.gained);
+        pending = pending.filter((s) => s.id !== session.id);
+        await secureStorage.setItem(PENDING_STORAGE_KEY, JSON.stringify(pending));
+      }
+
+      if (serverXp === null) {
+        const { data, error } = await pullUserXp(currentUserId);
+        if (error) return gains;
+        serverXp = data?.xp ?? 0;
+      }
+      const next = sanitizeXp(displayedXp(serverXp, pending, currentUserId));
+      if (next !== xpRef.current) {
+        applyXp(next);
+        await persistXp(next);
+      }
+      return gains;
+    });
+
+  /** Fin de séance : XP affichée tout de suite, séance gardée sur l'appareil jusqu'à son envoi. */
+  const completeSession = async (exerciseKey: string, expectedXp: number, completedAt: number): Promise<string | null> => {
+    addXp(expectedXp);
+    if (!userId) return null;
+    const id = Crypto.randomUUID();
+    await enqueueSync(async () => {
+      const pending = await readPending();
+      pending.push({ id, userId, exerciseKey, xp: expectedXp, completedAt });
+      await secureStorage.setItem(PENDING_STORAGE_KEY, JSON.stringify(pending));
+    });
+    return id;
+  };
 
   const dismissRankUp = useCallback(() => {
     setRankUp(null);
@@ -161,22 +240,13 @@ export const [ProfileProvider, useProfile] = createContextHook(() => {
   const rankInfo = useMemo(() => getRankInfo(xp), [xp]);
 
   /**
-   * Sync cloud → local (the local storage stays the offline cache and is
-   * never deleted). XP merge is monotonic: the highest value wins. Fitness
-   * profile: remote only fills a gap — a locally edited profile always wins
-   * and is pushed back up.
+   * Profil fitness, cloud → local : le serveur ne remplit que ce qui manque, un profil modifié
+   * sur l'appareil l'emporte toujours et est renvoyé.
    */
   const syncFromCloud = async () => {
     try {
       const userId = await getAuthUserId();
       if (!userId) return;
-
-      const remoteXp = await pullUserXp(userId);
-      if (remoteXp.data && typeof remoteXp.data.xp === 'number' && remoteXp.data.xp > xpRef.current) {
-        const sanitized = sanitizeXp(remoteXp.data.xp);
-        applyXp(sanitized);
-        void persistXp(sanitized);
-      }
 
       const remoteProfile = await pullFitnessProfile(userId);
       if (remoteProfile.data) {
@@ -227,6 +297,7 @@ export const [ProfileProvider, useProfile] = createContextHook(() => {
       setRankUp(null);
       await secureStorage.removeItem(PROFILE_STORAGE_KEY);
       await secureStorage.removeItem(XP_STORAGE_KEY);
+      await secureStorage.removeItem(PENDING_STORAGE_KEY);
       await clearStoredSteps();
     } catch (error) {
       logger.error('[Profile] clear all error', error);
@@ -241,7 +312,8 @@ export const [ProfileProvider, useProfile] = createContextHook(() => {
     isLoading,
     hasProfile: profile !== null,
     xp,
-    addXp,
+    completeSession,
+    syncSessions,
     rankInfo,
     rankUp,
     dismissRankUp,

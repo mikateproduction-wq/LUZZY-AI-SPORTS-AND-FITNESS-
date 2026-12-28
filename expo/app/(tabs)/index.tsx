@@ -182,6 +182,25 @@ export default function HomeScreen() {
             <AnimatedReveal delay={320}>
             <PressScale
                 style={[styles.actionCard, { backgroundColor: theme.colors.surface }]}
+                onPress={() => router.push('/leaderboard')}
+                accessibilityRole="button"
+              >
+                <View style={[styles.actionIcon, { backgroundColor: theme.colors.primary + '15' }]}>
+                  <Trophy size={22} color={theme.colors.primary} />
+                </View>
+                <View style={styles.actionContent}>
+                  <Text style={[styles.actionTitle, { color: theme.colors.text }]}>{t('leaderboard.title')}</Text>
+                  <Text style={[styles.actionSubtitle, { color: theme.colors.textSecondary }]}>
+                    {t('leaderboard.subtitle')}
+                  </Text>
+                </View>
+                <ChevronRight size={20} color={theme.colors.textSecondary} />
+              </PressScale>
+            </AnimatedReveal>
+
+            <AnimatedReveal delay={400}>
+            <PressScale
+                style={[styles.actionCard, { backgroundColor: theme.colors.surface }]}
                 onPress={() => router.push('/(tabs)/profile')}
                 accessibilityRole="button"
               >

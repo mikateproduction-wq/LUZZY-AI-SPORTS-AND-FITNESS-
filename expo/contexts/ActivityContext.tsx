@@ -1,9 +1,10 @@
 import createContextHook from '@nkzw/create-context-hook';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { ActivityDayStats, ActivityState } from '@/types/fitness';
 import { logger } from '@/utils/logger';
 import { secureStorage } from '@/utils/secureStorage';
+import { useAuth } from '@/contexts/AuthContext';
 import { getAuthUserId } from '@/lib/supabase';
 import { pullDailyActivity, pullStreak, pushDailyActivity } from '@/lib/supabaseSync';
 
@@ -69,11 +70,16 @@ function clampInt(value: number) {
 }
 
 type StoredActivity = {
+  /** Compte propriétaire : l'activité d'un compte n'est jamais montrée à un autre. */
+  userId?: string;
   byDate: Record<string, ActivityDayStats>;
   lastSavedAt: string;
 };
 
 export const [ActivityProvider, useActivity] = createContextHook(() => {
+  const { user } = useAuth();
+  const userId = user?.id ?? null;
+  const userIdRef = useRef<string | null>(userId);
   const [byDate, setByDate] = useState<Record<string, ActivityDayStats>>(() => {
     const todayKey = toDateKey(new Date());
     return { [todayKey]: makeEmptyDay(todayKey) };
@@ -85,6 +91,7 @@ export const [ActivityProvider, useActivity] = createContextHook(() => {
   const persist = useCallback(async (nextByDate: Record<string, ActivityDayStats>) => {
     try {
       const payload: StoredActivity = {
+        userId: userIdRef.current ?? undefined,
         byDate: nextByDate,
         lastSavedAt: new Date().toISOString(),
       };
@@ -95,43 +102,11 @@ export const [ActivityProvider, useActivity] = createContextHook(() => {
     }
   }, []);
 
-  const load = useCallback(async () => {
-    try {
-      // secureStorage.getItem migre automatiquement les anciens formats en
-      // clair vers le stockage sécurisé puis détruit les copies plain-text.
-      const raw = await secureStorage.getItem(ACTIVITY_STORAGE_KEY);
-      if (raw) {
-        let parsed: StoredActivity | null = null;
-        try {
-          parsed = JSON.parse(raw) as StoredActivity;
-        } catch {
-          logger.warn('[Activity] corrupted data, clearing storage');
-          await secureStorage.removeItem(ACTIVITY_STORAGE_KEY);
-          return;
-        }
-        if (parsed?.byDate && typeof parsed.byDate === 'object') {
-          const ensured = ensureRollingDays(parsed.byDate, MAX_DAYS_STORED);
-          setByDate(ensured);
-          logger.log('[Activity] loaded', { keys: Object.keys(ensured).length });
-          await mergeFromCloud(ensured);
-          return;
-        }
-      }
-      logger.log('[Activity] no stored activity, starting fresh');
-    } catch (error) {
-      logger.error('[Activity] load error', error);
-      try { await secureStorage.removeItem(ACTIVITY_STORAGE_KEY); } catch { /* ignore */ }
-    }
-  }, []);
-
   const mergeFromCloud = useCallback(
-    async (localByDate: Record<string, ActivityDayStats>) => {
+    async (accountId: string, localByDate: Record<string, ActivityDayStats>) => {
       try {
-        const userId = await getAuthUserId();
-        if (!userId) return;
-
-        const { data, error } = await pullDailyActivity(userId, MAX_DAYS_STORED);
-        if (error || !data?.length) return;
+        const { data, error } = await pullDailyActivity(accountId, MAX_DAYS_STORED);
+        if (error || !data?.length || userIdRef.current !== accountId) return;
 
         // Per-metric max merge — neither side can lose progress.
         let changed = false;
@@ -169,6 +144,26 @@ export const [ActivityProvider, useActivity] = createContextHook(() => {
     },
     [persist]
   );
+
+  /** Activité gardée sur l'appareil, puis complétée par Supabase, y compris après une réinstallation. */
+  const load = useCallback(async (accountId: string) => {
+    let stored: Record<string, ActivityDayStats> = {};
+    try {
+      // secureStorage.getItem migre automatiquement les anciens formats en
+      // clair vers le stockage sécurisé puis détruit les copies plain-text.
+      const raw = await secureStorage.getItem(ACTIVITY_STORAGE_KEY);
+      const parsed = raw ? (JSON.parse(raw) as StoredActivity) : null;
+      const sameAccount = !parsed?.userId || parsed.userId === accountId;
+      if (parsed?.byDate && typeof parsed.byDate === 'object' && sameAccount) stored = parsed.byDate;
+    } catch (error) {
+      logger.error('[Activity] load error', error);
+      try { await secureStorage.removeItem(ACTIVITY_STORAGE_KEY); } catch { /* ignore */ }
+    }
+    if (userIdRef.current !== accountId) return;
+    const ensured = ensureRollingDays(stored, MAX_DAYS_STORED);
+    setByDate(ensured);
+    await mergeFromCloud(accountId, ensured);
+  }, [mergeFromCloud]);
 
   const ensureToday = useCallback(
     (input: Record<string, ActivityDayStats>) => {
@@ -214,9 +209,15 @@ export const [ActivityProvider, useActivity] = createContextHook(() => {
   );
 
   useEffect(() => {
-    void load().finally(() => setIsLoading(false));
+    userIdRef.current = userId;
+    if (!userId) {
+      setByDate(ensureToday({}));
+      setStreak(0);
+      return;
+    }
+    void load(userId).finally(() => setIsLoading(false));
     void refreshStreak();
-  }, [load, refreshStreak]);
+  }, [ensureToday, load, refreshStreak, userId]);
 
   const addExerciseSession = useCallback(
     (minutes: number, calories: number) => {
@@ -244,8 +245,8 @@ export const [ActivityProvider, useActivity] = createContextHook(() => {
 
 
   const refresh = useCallback(async () => {
-    await load();
-  }, [load]);
+    if (userId) await load(userId);
+  }, [load, userId]);
 
   const resetToday = useCallback(() => {
     const key = toDateKey(new Date());

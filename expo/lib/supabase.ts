@@ -269,6 +269,8 @@ export interface LeaderboardRow {
   country_code: string;
   continent: string;
   xp: number;
+  /** Ligne du joueur connecté : toujours renvoyée, même au-delà des premières places. */
+  is_me: boolean;
 }
 
 /** Classement monde, continent ou pays (fonction SQL, 100 lignes maximum). */

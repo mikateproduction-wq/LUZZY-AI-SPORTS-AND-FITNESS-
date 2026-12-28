@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
   Image,
   Animated,
+  AppState,
   Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -40,7 +41,7 @@ import { MOTION } from '@/lib/motion';
 import { SessionSummaryCard, type SessionResult } from '@/components/SessionSummaryCard';
 import { clampWeeklyGoal, weeklySessionCount } from '@/lib/plan';
 import { compareWithHistory, computeSessionXp } from '@/lib/sessionSummary';
-import { pullExerciseHistory, pushExerciseSession } from '@/lib/supabaseSync';
+import { pullExerciseHistory } from '@/lib/supabaseSync';
 import { getAuthUserId } from '@/lib/supabase';
 import * as Haptics from 'expo-haptics';
 import { logger } from '@/utils/logger';
@@ -66,7 +67,7 @@ export default function ExerciseDetailScreen() {
   const frameWidth = layout.contentMaxWidth ? Math.min(layout.width, layout.contentMaxWidth) : layout.width;
   const heroHeight = Math.min(frameWidth * HERO_ASPECT_RATIO, HERO_MAX_HEIGHT);
   const { addExerciseSession, today, month } = useActivity();
-  const { addXp, profile } = useProfile();
+  const { completeSession, syncSessions, profile } = useProfile();
   const { language, t } = useLanguage();
   const { id } = useLocalSearchParams();
   const exercise = getExerciseById(id as string);
@@ -81,7 +82,8 @@ export default function ExerciseDetailScreen() {
   const totalSeconds = (exercise?.duration ?? 0) * 60;
   const [timerState, setTimerState] = useState<TimerState>('idle');
   const [secondsLeft, setSecondsLeft] = useState(totalSeconds);
-  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  // Heure de fin réelle : le décompte reste juste écran verrouillé ou app en arrière-plan.
+  const endsAtRef = useRef<number>(0);
   const { show: showSnackbar } = useSnackbar();
   const [pulseAnim] = useState(() => new Animated.Value(1));
 
@@ -90,21 +92,20 @@ export default function ExerciseDetailScreen() {
   }, [exercise]);
 
   useEffect(() => {
-    if (timerState === 'running') {
-      intervalRef.current = setInterval(() => {
-        setSecondsLeft(prev => {
-          if (prev <= 1) {
-            clearInterval(intervalRef.current!);
-            setTimerState('done');
-            return 0;
-          }
-          return prev - 1;
-        });
-      }, 1000);
-    } else {
-      if (intervalRef.current) { clearInterval(intervalRef.current); intervalRef.current = null; }
-    }
-    return () => { if (intervalRef.current) clearInterval(intervalRef.current); };
+    if (timerState !== 'running') return;
+    const tick = () => {
+      const left = Math.max(0, Math.ceil((endsAtRef.current - Date.now()) / 1000));
+      setSecondsLeft(left);
+      if (left === 0) setTimerState('done');
+    };
+    const interval = setInterval(tick, 250);
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') tick();
+    });
+    return () => {
+      clearInterval(interval);
+      subscription.remove();
+    };
   }, [timerState]);
 
   const reduceMotion = useReduceMotion();
@@ -127,20 +128,22 @@ export default function ExerciseDetailScreen() {
   const [flashOpacity] = useState(() => new Animated.Value(0));
   const [confettiTick, setConfettiTick] = useState<number>(0);
 
-  /** Lit l'historique avant d'ajouter la séance, pour comparer avec la précédente. */
-  const recordSession = async (exerciseKey: string, duration: number, calories: number) => {
+  /** Lit l'historique avant d'envoyer la séance, pour comparer avec la précédente. */
+  const recordSession = async (exerciseKey: string, xpGained: number) => {
+    const sessionId = await completeSession(exerciseKey, xpGained, endsAtRef.current);
     let comparison: SessionResult['comparison'] = null;
     try {
       const userId = await getAuthUserId();
       if (userId) {
         const history = await pullExerciseHistory(userId, exerciseKey, HISTORY_LIMIT);
         if (history.data) comparison = compareWithHistory(history.data, new Date(), HISTORY_LIMIT);
-        await pushExerciseSession(exerciseKey, duration, calories);
       }
     } catch (error) {
       logger.error('[ExerciseDetail] historique indisponible', error);
     }
-    setResult((current) => (current ? { ...current, comparison } : current));
+    const gains = await syncSessions();
+    const credited = sessionId ? gains?.get(sessionId) : undefined;
+    setResult((current) => (current ? { ...current, xp: credited ?? current.xp, comparison } : current));
   };
 
   const handleComplete = () => {
@@ -148,8 +151,6 @@ export default function ExerciseDetailScreen() {
     logger.log('[ExerciseDetail] complete');
     addExerciseSession(exercise.duration, exercise.caloriesBurn);
     const xpGained = computeSessionXp(exercise.duration, exercise.caloriesBurn);
-    addXp(xpGained);
-    logger.log('[ExerciseDetail] XP gained', { xpGained });
     const weekGoal = clampWeeklyGoal(profile?.weeklyGoal);
     const weekDone = weeklySessionCount(month, today.dateKey) + 1;
     setResult({
@@ -169,7 +170,7 @@ export default function ExerciseDetailScreen() {
     }
     // Célébration plein écran réservée à un vrai jalon : l'objectif de la semaine tout juste atteint.
     if (weekDone === weekGoal) setConfettiTick((value) => value + 1);
-    void recordSession(exercise.id, exercise.duration, exercise.caloriesBurn);
+    void recordSession(exercise.id, xpGained);
     showSnackbar(t('exercise.completedTitle'), 'success');
   };
 
@@ -178,6 +179,7 @@ export default function ExerciseDetailScreen() {
   }, [timerState]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const startTimer = () => {
+    endsAtRef.current = Date.now() + secondsLeft * 1000;
     setTimerState('running');
   };
 
@@ -431,7 +433,7 @@ export default function ExerciseDetailScreen() {
                 {t('exercise.demo')}
               </Text>
               <View style={styles.diagramContainer}>
-                <Exercise3DAnimation exerciseId={exercise.id} exerciseName={exercise.name} category={exercise.category} />
+                <Exercise3DAnimation exerciseId={exercise.id} />
               </View>
             </View>
 

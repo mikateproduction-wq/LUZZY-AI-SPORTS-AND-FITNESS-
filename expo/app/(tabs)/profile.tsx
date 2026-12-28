@@ -30,6 +30,7 @@ import { logger } from '@/utils/logger';
 import { clampInt, sanitizeText } from '@/utils/validation';
 import { AnimatedNumber } from '@/components/AnimatedNumber';
 import { BounceOnChange } from '@/components/BounceOnChange';
+import { PressScale } from '@/components/PressScale';
 import { useReduceMotion } from '@/hooks/useReduceMotion';
 
 const RANK_COLORS: Record<Rank, { bg: string; accent: string; glow: string }> = {
@@ -510,6 +511,15 @@ export default function ProfileScreen() {
               );
             })}
           </View>
+
+          <PressScale
+            style={[styles.leaderboardButton, { backgroundColor: theme.colors.primary }]}
+            onPress={() => router.push('/leaderboard')}
+            accessibilityRole="button"
+          >
+            <Trophy color="#FFFFFF" size={18} />
+            <Text style={styles.leaderboardButtonText}>{t('leaderboard.open')}</Text>
+          </PressScale>
         </View>
 
         <View style={styles.form}>
@@ -902,6 +912,20 @@ const styles = StyleSheet.create({
   rankProgressText: {
     fontSize: 12,
     fontWeight: '500' as const,
+  },
+  leaderboardButton: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+    gap: 8,
+    marginTop: 16,
+    minHeight: 48,
+    borderRadius: 12,
+  },
+  leaderboardButtonText: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: '700' as const,
   },
   rankTiers: {
     flexDirection: 'row',

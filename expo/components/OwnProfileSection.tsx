@@ -1,14 +1,13 @@
-import React, { useMemo, useState } from 'react';
-import { View, Text, TextInput, Pressable, Modal, FlatList, StyleSheet, LayoutAnimation } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import React, { useState } from 'react';
+import { View, Text, TextInput, Pressable, StyleSheet, LayoutAnimation } from 'react-native';
 import { Edit } from 'lucide-react-native';
 
 import { useAuth } from '@/contexts/AuthContext';
+import { CountryPickerModal } from '@/components/CountryPickerModal';
 import { useSnackbar } from '@/components/SnackbarProvider';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useTheme } from '@/contexts/ThemeContext';
-import { UN_COUNTRIES, getCountry, type Country } from '@/data/countries';
-import { CONTINENT_KEYS } from '@/constants/i18n';
+import { getCountry, type Country } from '@/data/countries';
 import { checkPseudoAvailable, updateOwnProfile, type ProfilePatch } from '@/lib/supabase';
 import { validatePseudo, normalizePseudo, PSEUDO_MIN, PSEUDO_MAX } from '@/utils/pseudo';
 import { sanitizeName } from '@/utils/validation';
@@ -30,7 +29,6 @@ export function OwnProfileSection() {
   const [pseudo, setPseudo] = useState('');
   const [country, setCountry] = useState<Country | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [countryQuery, setCountryQuery] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -42,12 +40,6 @@ export function OwnProfileSection() {
     }
     setEditing(value);
   };
-
-  const filteredCountries = useMemo(() => {
-    const q = countryQuery.trim().toLowerCase();
-    if (!q) return UN_COUNTRIES;
-    return UN_COUNTRIES.filter((c) => c.name.toLowerCase().includes(q) || c.code.toLowerCase() === q);
-  }, [countryQuery]);
 
   // Le profil est absent : rien n'est affiché (l'onboarding doit d'abord être terminé).
   if (!profile || !user) return null;
@@ -275,50 +267,14 @@ export function OwnProfileSection() {
         </View>
       )}
 
-      <Modal visible={pickerOpen} animationType="slide" onRequestClose={() => setPickerOpen(false)}>
-        <SafeAreaView style={[styles.flex, { backgroundColor: theme.colors.background }]}>
-          <View style={styles.pickerHeader}>
-            <TextInput
-              value={countryQuery}
-              accessibilityLabel={t('form.countrySearch')}
-              onChangeText={setCountryQuery}
-              placeholder={t('form.countrySearch')}
-              placeholderTextColor={theme.colors.textSecondary}
-              autoCorrect={false}
-              style={[...inputStyle, styles.flex]}
-            />
-            <Pressable
-              onPress={() => setPickerOpen(false)}
-              accessibilityRole="button"
-              style={styles.closeButton}
-              hitSlop={touchHitSlop(34)}
-            >
-              <Text style={{ color: theme.colors.primary, fontWeight: '600' }}>{t('common.close')}</Text>
-            </Pressable>
-          </View>
-          <FlatList
-            data={filteredCountries}
-            keyExtractor={(item) => item.code}
-            initialNumToRender={30}
-            renderItem={({ item }) => (
-              <Pressable
-                onPress={() => {
-                  setCountry(getCountry(item.code));
-                  setPickerOpen(false);
-                  setCountryQuery('');
-                }}
-                accessibilityRole="button"
-                style={[styles.countryRow, { borderBottomColor: theme.colors.border }]}
-              >
-                <Text style={{ color: theme.colors.text, flex: 1 }}>{item.name}</Text>
-                <Text style={{ color: theme.colors.textSecondary, fontSize: 12 }}>
-                  {t(CONTINENT_KEYS[item.continent])}
-                </Text>
-              </Pressable>
-            )}
-          />
-        </SafeAreaView>
-      </Modal>
+      <CountryPickerModal
+        visible={pickerOpen}
+        onClose={() => setPickerOpen(false)}
+        onSelect={(selected) => {
+          setCountry(selected);
+          setPickerOpen(false);
+        }}
+      />
     </View>
   );
 }
@@ -424,22 +380,5 @@ const styles = StyleSheet.create({
   },
   flex: {
     flex: 1,
-  },
-  pickerHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 16,
-    gap: 12,
-  },
-  closeButton: {
-    paddingHorizontal: 8,
-    paddingVertical: 8,
-  },
-  countryRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 14,
-    borderBottomWidth: StyleSheet.hairlineWidth,
   },
 });
