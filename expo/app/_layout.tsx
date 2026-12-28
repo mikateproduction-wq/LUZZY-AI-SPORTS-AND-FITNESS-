@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { router, Stack } from "expo-router";
+import { StatusBar } from "expo-status-bar";
 import * as SplashScreen from "expo-splash-screen";
 import * as Linking from "expo-linking";
 import React, { useEffect, useRef, useState, useCallback } from "react";
@@ -174,6 +175,7 @@ export default function RootLayout() {
                     )}
 
                     <ThemeVeil />
+                    {phase !== "ready" && <StatusBar style="light" />}
                   </View>
                   </NotificationProvider>
                 </FavoritesProvider>

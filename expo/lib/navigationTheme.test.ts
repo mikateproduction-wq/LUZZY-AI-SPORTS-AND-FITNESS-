@@ -1,19 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { isDarkColor, TAB_CROSS_FADE } from '@/lib/navigationTheme';
-
-describe('isDarkColor', () => {
-  test('distingue les fonds sombres des fonds clairs', () => {
-    expect(isDarkColor('#000000')).toBe(true);
-    expect(isDarkColor('#121212')).toBe(true);
-    expect(isDarkColor('#FFFFFF')).toBe(false);
-    expect(isDarkColor('#F8F9FA')).toBe(false);
-  });
-
-  test('une valeur inattendue est traitée comme claire', () => {
-    expect(isDarkColor('red')).toBe(false);
-  });
-});
+import { TAB_CROSS_FADE } from '@/lib/navigationTheme';
 
 describe('TAB_CROSS_FADE', () => {
   const opacityAt = (progress: number): number => {

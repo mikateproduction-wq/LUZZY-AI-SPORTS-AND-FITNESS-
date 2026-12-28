@@ -257,9 +257,9 @@ export default function ExerciseDetailScreen() {
               resizeMode="cover"
             />
             <View style={[styles.imageOverlay, { backgroundColor: 'rgba(0,0,0,0.35)' }]}>
-              <View style={[styles.durationBadge, { backgroundColor: theme.colors.primary }]}>
-                <Clock color="#FFF" size={14} />
-                <Text style={styles.durationBadgeText}>{exercise.duration} min</Text>
+              <View style={[styles.durationBadge, { backgroundColor: theme.colors.accent }]}>
+                <Clock color={theme.colors.onAccent} size={14} />
+                <Text style={[styles.durationBadgeText, { color: theme.colors.onAccent }]}>{exercise.duration} min</Text>
               </View>
             </View>
           </View>
@@ -376,19 +376,19 @@ export default function ExerciseDetailScreen() {
               <View style={styles.timerButtons}>
                 {timerState === 'idle' || timerState === 'done' ? (
                   <TouchableOpacity
-                    style={[styles.timerBtn, { backgroundColor: theme.colors.primary }]}
+                    style={[styles.timerBtn, { backgroundColor: theme.colors.accent }]}
                     onPress={timerState === 'done' ? resetTimer : startTimer}
                     accessibilityRole="button"
                   >
                     <AnimatedReveal key={`icon-${timerState}`} from="left">
                       {timerState === 'done' ? (
-                        <RotateCcw color="#FFF" size={20} />
+                        <RotateCcw color={theme.colors.onAccent} size={20} />
                       ) : (
-                        <Play color="#FFF" size={20} fill="#FFF" />
+                        <Play color={theme.colors.onAccent} size={20} fill={theme.colors.onAccent} />
                       )}
                     </AnimatedReveal>
                     <AnimatedReveal key={timerState} from="left">
-                      <Text style={styles.timerBtnText}>
+                      <Text style={[styles.timerBtnText, { color: theme.colors.onAccent }]}>
                         {timerState === 'done' ? t('exercise.restart') : t('exercise.start')}
                       </Text>
                     </AnimatedReveal>
@@ -400,8 +400,8 @@ export default function ExerciseDetailScreen() {
                       onPress={pauseTimer}
                       accessibilityRole="button"
                     >
-                      <Pause color="#FFF" size={20} fill="#FFF" />
-                      <Text style={styles.timerBtnText}>{t('exercise.pause')}</Text>
+                      <Pause color={theme.colors.onStatus} size={20} fill={theme.colors.onStatus} />
+                      <Text style={[styles.timerBtnText, { color: theme.colors.onStatus }]}>{t('exercise.pause')}</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
                       style={[styles.timerBtnSmall, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}
@@ -415,12 +415,12 @@ export default function ExerciseDetailScreen() {
                 )}
                 {timerState === 'paused' && (
                   <TouchableOpacity
-                    style={[styles.timerBtn, { backgroundColor: theme.colors.primary, flex: 1 }]}
+                    style={[styles.timerBtn, { backgroundColor: theme.colors.accent, flex: 1 }]}
                     onPress={startTimer}
                     accessibilityRole="button"
                   >
-                    <Play color="#FFF" size={20} fill="#FFF" />
-                    <Text style={styles.timerBtnText}>{t('exercise.resume')}</Text>
+                    <Play color={theme.colors.onAccent} size={20} fill={theme.colors.onAccent} />
+                    <Text style={[styles.timerBtnText, { color: theme.colors.onAccent }]}>{t('exercise.resume')}</Text>
                   </TouchableOpacity>
                 )}
               </View>
@@ -529,7 +529,7 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     borderRadius: 20,
   },
-  durationBadgeText: { color: '#FFFFFF', fontSize: 13, fontWeight: '700' as const },
+  durationBadgeText: { fontSize: 13, fontWeight: '700' as const },
   infoSection: { paddingHorizontal: 20, paddingTop: 24 },
   titleRow: {
     flexDirection: 'row', justifyContent: 'space-between',
@@ -589,7 +589,7 @@ const styles = StyleSheet.create({
     width: 50, borderRadius: 16, alignItems: 'center',
     justifyContent: 'center', borderWidth: 1.5,
   },
-  timerBtnText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' as const },
+  timerBtnText: { fontSize: 15, fontWeight: '700' as const },
 
   diagramSection: {
     marginBottom: 28, padding: 20, borderRadius: 24,

@@ -61,7 +61,7 @@ function SelectOption({ label, isSelected, disabled, onPress }: SelectOptionProp
       style={[
         styles.optionButton,
         {
-          backgroundColor: isSelected ? theme.colors.primary : theme.colors.surface,
+          backgroundColor: isSelected ? theme.colors.accent : theme.colors.surface,
           borderColor: isSelected ? theme.colors.primary : theme.colors.border,
         },
       ]}
@@ -71,7 +71,7 @@ function SelectOption({ label, isSelected, disabled, onPress }: SelectOptionProp
       accessibilityRole="button"
       accessibilityState={{ selected: isSelected, disabled }}
     >
-      <Text style={[styles.optionText, { color: isSelected ? '#FFFFFF' : theme.colors.text }]}>{label}</Text>
+      <Text style={[styles.optionText, { color: isSelected ? theme.colors.onAccent : theme.colors.text }]}>{label}</Text>
     </TouchableOpacity>
   );
 }
@@ -393,9 +393,9 @@ export default function ProfileScreen() {
           disabled={isSavingPhoto}
         >
           <BounceOnChange trigger={avatarUrl ?? ''}>
-            <View style={[styles.avatarContainer, { backgroundColor: theme.colors.primary }]}>
+            <View style={[styles.avatarContainer, { backgroundColor: theme.colors.accent }]}>
               {isSavingPhoto ? (
-                <ActivityIndicator color="#FFFFFF" />
+                <ActivityIndicator color={theme.colors.onAccent} />
               ) : avatarUrl ? (
                 <Image
                   source={{ uri: avatarUrl }}
@@ -409,14 +409,14 @@ export default function ProfileScreen() {
                   }}
                 />
               ) : avatarInitial ? (
-                <Text style={styles.avatarInitial}>{avatarInitial}</Text>
+                <Text style={[styles.avatarInitial, { color: theme.colors.onAccent }]}>{avatarInitial}</Text>
               ) : (
-                <UserIcon color="#FFFFFF" size={48} />
+                <UserIcon color={theme.colors.onAccent} size={48} />
               )}
             </View>
           </BounceOnChange>
-          <View style={[styles.cameraIconContainer, { backgroundColor: theme.colors.primary }]}>
-            <Camera color="#FFFFFF" size={18} />
+          <View style={[styles.cameraIconContainer, { backgroundColor: theme.colors.accent, borderColor: theme.colors.background }]}>
+            <Camera color={theme.colors.onAccent} size={18} />
           </View>
         </TouchableOpacity>
 
@@ -442,7 +442,7 @@ export default function ProfileScreen() {
               <Text style={[styles.rankLabel, { color: theme.colors.textSecondary }]}>
                 {t('profile.rank')}
               </Text>
-              <Text style={[styles.rankName, { color: rankColors.bg }]}>
+              <Text style={[styles.rankName, { color: theme.colors.text }]}>
                 {rankLabel}
               </Text>
             </View>
@@ -500,7 +500,7 @@ export default function ProfileScreen() {
                     style={[
                       styles.rankTierText,
                       {
-                        color: isActive ? tierColor.bg : isPast ? theme.colors.text : theme.colors.textSecondary,
+                        color: isActive || isPast ? theme.colors.text : theme.colors.textSecondary,
                         fontWeight: isActive ? '700' as const : '500' as const,
                       },
                     ]}
@@ -513,12 +513,12 @@ export default function ProfileScreen() {
           </View>
 
           <PressScale
-            style={[styles.leaderboardButton, { backgroundColor: theme.colors.primary }]}
+            style={[styles.leaderboardButton, { backgroundColor: theme.colors.accent }]}
             onPress={() => router.push('/leaderboard')}
             accessibilityRole="button"
           >
-            <Trophy color="#FFFFFF" size={18} />
-            <Text style={styles.leaderboardButtonText}>{t('leaderboard.open')}</Text>
+            <Trophy color={theme.colors.onAccent} size={18} />
+            <Text style={[styles.leaderboardButtonText, { color: theme.colors.onAccent }]}>{t('leaderboard.open')}</Text>
           </PressScale>
         </View>
 
@@ -733,12 +733,12 @@ export default function ProfileScreen() {
 
           {isEditing && (
             <TouchableOpacity
-              style={[styles.saveButton, { backgroundColor: theme.colors.primary }]}
+              style={[styles.saveButton, { backgroundColor: theme.colors.accent }]}
               onPress={handleSave}
               accessibilityRole="button"
             >
-              <Save color="#FFFFFF" size={20} />
-              <Text style={styles.saveButtonText}>{t('profile.saveProfile')}</Text>
+              <Save color={theme.colors.onAccent} size={20} />
+              <Text style={[styles.saveButtonText, { color: theme.colors.onAccent }]}>{t('profile.saveProfile')}</Text>
             </TouchableOpacity>
           )}
         </View>
@@ -829,7 +829,6 @@ const styles = StyleSheet.create({
     height: '100%',
   },
   avatarInitial: {
-    color: '#FFFFFF',
     fontSize: 44,
     fontWeight: '700',
   },
@@ -843,7 +842,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 2,
-    borderColor: '#FFFFFF',
   },
   rankCard: {
     borderRadius: 20,
@@ -923,7 +921,6 @@ const styles = StyleSheet.create({
     borderRadius: 12,
   },
   leaderboardButtonText: {
-    color: '#FFFFFF',
     fontSize: 15,
     fontWeight: '700' as const,
   },
@@ -1002,7 +999,6 @@ const styles = StyleSheet.create({
     marginTop: 12,
   },
   saveButtonText: {
-    color: '#FFFFFF',
     fontSize: 16,
     fontWeight: '600' as const,
   },

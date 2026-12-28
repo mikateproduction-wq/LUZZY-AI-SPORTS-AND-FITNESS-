@@ -121,7 +121,7 @@ export default function OnboardingScreen() {
   const pseudoColor =
     pseudoState === 'available' ? theme.colors.success : pseudoState === 'idle' || pseudoState === 'checking'
       ? theme.colors.textSecondary
-      : theme.colors.error ?? '#E5484D';
+      : theme.colors.error;
 
   const canSubmit =
     !submitting &&
@@ -287,17 +287,17 @@ export default function OnboardingScreen() {
                     styles.hourChip,
                     {
                       borderColor: theme.colors.border,
-                      backgroundColor: reminderHour === hour ? theme.colors.primary : theme.colors.surface,
+                      backgroundColor: reminderHour === hour ? theme.colors.accent : theme.colors.surface,
                     },
                   ]}
                 >
-                  <Text style={{ color: reminderHour === hour ? '#FFFFFF' : theme.colors.text }}>{hour}:00</Text>
+                  <Text style={{ color: reminderHour === hour ? theme.colors.onAccent : theme.colors.text }}>{hour}:00</Text>
                 </Pressable>
               ))}
             </View>
           )}
 
-          {formError ? <Text style={[styles.error, { color: '#E5484D' }]}>{formError}</Text> : null}
+          {formError ? <Text style={[styles.error, { color: theme.colors.error }]}>{formError}</Text> : null}
 
           <Pressable
             onPress={handleSubmit}
@@ -306,10 +306,10 @@ export default function OnboardingScreen() {
             accessibilityRole="button"
             style={[
               styles.submit,
-              { backgroundColor: theme.colors.primary, opacity: canSubmit ? 1 : 0.5 },
+              { backgroundColor: theme.colors.accent, opacity: canSubmit ? 1 : 0.5 },
             ]}
           >
-            <Text style={styles.submitText}>{submitting ? t('onboarding.submitting') : t('onboarding.submit')}</Text>
+            <Text style={[styles.submitText, { color: theme.colors.onAccent }]}>{submitting ? t('onboarding.submitting') : t('onboarding.submit')}</Text>
           </Pressable>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -378,5 +378,5 @@ const styles = StyleSheet.create({
   welcomeSubtitle: { fontSize: 15, textAlign: 'center', lineHeight: 22 },
   error: { fontSize: 14, marginTop: 16 },
   submit: { marginTop: 28, borderRadius: 14, paddingVertical: 16, alignItems: 'center' },
-  submitText: { color: '#FFFFFF', fontSize: 16, fontWeight: '700' },
+  submitText: { fontSize: 16, fontWeight: '700' },
 });

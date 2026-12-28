@@ -49,10 +49,10 @@ class ErrorBoundaryImpl extends React.Component<ImplProps, State> {
             <TouchableOpacity
               onPress={this.handleRetry}
               accessibilityRole="button"
-              style={[styles.button, { backgroundColor: theme.colors.primary }]}
+              style={[styles.button, { backgroundColor: theme.colors.accent }]}
               testID="errorBoundary.retry"
             >
-              <Text style={styles.buttonText}>{t("error.retry")}</Text>
+              <Text style={[styles.buttonText, { color: theme.colors.onAccent }]}>{t("error.retry")}</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -99,7 +99,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   buttonText: {
-    color: "#FFFFFF",
     fontWeight: "700" as const,
     fontSize: 15,
   },

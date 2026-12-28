@@ -188,9 +188,9 @@ export default function Exercise3DAnimation({ exerciseId, height = 340 }: Exerci
               onPress={() => chooseGender(id)}
               accessibilityRole="tab"
               accessibilityState={{ selected }}
-              style={[styles.segmentButton, selected && { backgroundColor: theme.colors.primary }]}
+              style={[styles.segmentButton, selected && { backgroundColor: theme.colors.accent }]}
             >
-              <Text style={[styles.segmentText, { color: selected ? '#FFFFFF' : theme.colors.text }]}>{t(label)}</Text>
+              <Text style={[styles.segmentText, { color: selected ? theme.colors.onAccent : theme.colors.text }]}>{t(label)}</Text>
             </Pressable>
           );
         })}

@@ -68,14 +68,14 @@ function SegButton({ id, label, selected, onSelect }: SegButtonProps) {
   const { theme } = useTheme();
   return (
     <TouchableOpacity
-      style={[styles.segButton, { backgroundColor: selected ? theme.colors.primary : theme.colors.surface }]}
+      style={[styles.segButton, { backgroundColor: selected ? theme.colors.accent : theme.colors.surface }]}
       onPress={() => onSelect(id)}
       accessibilityState={{ selected }}
       hitSlop={touchHitSlop(40)}
       testID={`activity.range.${id}`}
       accessibilityRole="button"
     >
-      <Text style={[styles.segText, { color: selected ? '#FFFFFF' : theme.colors.text }]}>{label}</Text>
+      <Text style={[styles.segText, { color: selected ? theme.colors.onAccent : theme.colors.text }]}>{label}</Text>
     </TouchableOpacity>
   );
 }
@@ -272,8 +272,8 @@ export default function ActivityScreen() {
       return (
         <View style={[styles.pedometerCard, { backgroundColor: theme.colors.surface }]}>
           <View style={styles.pedometerHeader}>
-            <View style={[styles.pedometerIconWrap, { backgroundColor: '#4ECDC420' }]}>
-              <Footprints color="#4ECDC4" size={22} />
+            <View style={[styles.pedometerIconWrap, { backgroundColor: theme.colors.steps + '20' }]}>
+              <Footprints color={theme.colors.steps} size={22} />
             </View>
             <Text style={[styles.pedometerTitle, { color: theme.colors.text }]}>
               {t('activity.stepsToday')}
@@ -320,8 +320,8 @@ export default function ActivityScreen() {
     return (
       <View style={[styles.pedometerCard, { backgroundColor: theme.colors.surface }]}>
         <View style={styles.pedometerHeader}>
-          <View style={[styles.pedometerIconWrap, { backgroundColor: '#4ECDC420' }]}>
-            <Footprints color="#4ECDC4" size={22} />
+          <View style={[styles.pedometerIconWrap, { backgroundColor: theme.colors.steps + '20' }]}>
+            <Footprints color={theme.colors.steps} size={22} />
           </View>
           <Text style={[styles.pedometerTitle, { color: theme.colors.text }]}>
             {t('activity.stepsToday')}
@@ -355,7 +355,7 @@ export default function ActivityScreen() {
             style={[
               styles.progressBarFill,
               {
-                backgroundColor: stepProgress >= 1 ? theme.colors.success : '#4ECDC4',
+                backgroundColor: stepProgress >= 1 ? theme.colors.success : theme.colors.steps,
                 width: progressBarWidth,
               },
             ]}
@@ -367,8 +367,8 @@ export default function ActivityScreen() {
 
         {pedometerStatus === 'ready' && (
           <View style={styles.pedometerLiveRow}>
-            <View style={[styles.liveDot, { backgroundColor: '#4ECDC4' }]} />
-            <Text style={[styles.pedometerLiveText, { color: '#4ECDC4' }]}>
+            <View style={[styles.liveDot, { backgroundColor: theme.colors.steps }]} />
+            <Text style={[styles.pedometerLiveText, { color: theme.colors.steps }]}>
               {t('home.liveSteps')}
             </Text>
           </View>
@@ -444,7 +444,7 @@ export default function ActivityScreen() {
           <Animated.View
             style={[
               styles.chartTypePill,
-              { backgroundColor: theme.colors.primary, transform: [{ translateX: pillTranslate }] },
+              { backgroundColor: theme.colors.accent, transform: [{ translateX: pillTranslate }] },
             ]}
           />
           <View style={styles.chartTypeButtons}>
@@ -459,7 +459,7 @@ export default function ActivityScreen() {
                   accessibilityLabel={label}
                   accessibilityState={{ selected }}
                 >
-                  <Icon color={selected ? '#FFFFFF' : theme.colors.text} size={18} />
+                  <Icon color={selected ? theme.colors.onAccent : theme.colors.text} size={18} />
                 </TouchableOpacity>
               );
             })}
@@ -569,7 +569,7 @@ export default function ActivityScreen() {
             value={totalSteps}
             subtitle={`${stepsToKm(totalSteps)} km`}
             icon={Footprints}
-            accent="#4ECDC4"
+            accent={theme.colors.steps}
             testID="activity.stat.steps"
           />
         </View>
@@ -581,13 +581,13 @@ export default function ActivityScreen() {
               <Text style={[styles.stepGoalValue, { color: theme.colors.text }]}>{totalSteps.toLocaleString()}</Text>
               <Text style={[styles.stepGoalTarget, { color: theme.colors.textSecondary }]}>/ {DAILY_STEP_GOAL.toLocaleString()}</Text>
             </View>
-            <Text style={[styles.stepGoalPct, { color: stepProgress >= 1 ? theme.colors.success : '#4ECDC4' }]}>{Math.round(stepProgress * 100)}%</Text>
+            <Text style={[styles.stepGoalPct, { color: stepProgress >= 1 ? theme.colors.success : theme.colors.steps }]}>{Math.round(stepProgress * 100)}%</Text>
           </View>
           <View style={[styles.segmentTrack, { backgroundColor: theme.colors.border }]}>
-            <View style={[styles.segmentZone, { width: '33%', backgroundColor: '#4ECDC420', borderRightWidth: 1, borderRightColor: theme.colors.border }]} />
+            <View style={[styles.segmentZone, { width: '33%', backgroundColor: theme.colors.steps + '20', borderRightWidth: 1, borderRightColor: theme.colors.border }]} />
             <View style={[styles.segmentZone, { width: '33%', backgroundColor: theme.colors.primary + '15', borderRightWidth: 1, borderRightColor: theme.colors.border }]} />
             <View style={[styles.segmentZone, { width: '34%', backgroundColor: theme.colors.success + '10' }]} />
-            <Animated.View style={[styles.segmentFill, { width: progressBarWidth, backgroundColor: stepProgress >= 1 ? theme.colors.success : '#4ECDC4' }]} />
+            <Animated.View style={[styles.segmentFill, { width: progressBarWidth, backgroundColor: stepProgress >= 1 ? theme.colors.success : theme.colors.steps }]} />
           </View>
           <View style={styles.segmentLabels}>
             <Text style={[styles.segmentLabel, { color: theme.colors.textSecondary }]}>3k</Text>
@@ -596,8 +596,8 @@ export default function ActivityScreen() {
           </View>
           {pedometerStatus === 'ready' && (
             <View style={styles.liveRow}>
-              <View style={[styles.livePulseDot, { backgroundColor: '#4ECDC4' }]} />
-              <Text style={[styles.liveText, { color: '#4ECDC4' }]}>{t('home.liveSteps')}</Text>
+              <View style={[styles.livePulseDot, { backgroundColor: theme.colors.steps }]} />
+              <Text style={[styles.liveText, { color: theme.colors.steps }]}>{t('home.liveSteps')}</Text>
             </View>
           )}
         </View>
@@ -608,7 +608,7 @@ export default function ActivityScreen() {
             <Text style={[styles.diagramBigValue, { color: theme.colors.text }]}>{stepsToKm(totalSteps)}</Text>
             <Text style={[styles.diagramUnit, { color: theme.colors.primary }]}>km</Text>
             <View style={[styles.miniBarBg, { backgroundColor: theme.colors.border }]}>
-              <View style={[styles.miniBarFill, { width: `${Math.min((stepsToKm(totalSteps) / 10) * 100, 100)}%`, backgroundColor: theme.colors.primary }]} />
+              <View style={[styles.miniBarFill, { width: `${Math.min((stepsToKm(totalSteps) / 10) * 100, 100)}%`, backgroundColor: theme.colors.accent }]} />
             </View>
           </View>
           <View style={[styles.diagramCardSmall, { backgroundColor: theme.colors.surface }]}>
@@ -658,12 +658,12 @@ export default function ActivityScreen() {
               accessibilityLabel={t('activity.enterSteps')}
             />
             <PressScale
-              style={[styles.converterButton, { backgroundColor: theme.colors.primary }]}
+              style={[styles.converterButton, { backgroundColor: theme.colors.accent }]}
               onPress={handleConvert}
               accessibilityRole="button"
               hitSlop={touchHitSlop(42)}
             >
-              <Text style={styles.converterButtonText}>{t('activity.convert')}</Text>
+              <Text style={[styles.converterButtonText, { color: theme.colors.onAccent }]}>{t('activity.convert')}</Text>
             </PressScale>
           </View>
 
@@ -1113,6 +1113,7 @@ const styles = StyleSheet.create({
   },
   converterInput: {
     flex: 1,
+    minWidth: 0,
     paddingHorizontal: 14,
     paddingVertical: 12,
     borderRadius: 12,
@@ -1127,7 +1128,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   converterButtonText: {
-    color: '#FFFFFF',
     fontSize: 14,
     fontWeight: '700' as const,
   },

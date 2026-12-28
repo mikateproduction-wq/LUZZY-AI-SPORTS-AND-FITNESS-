@@ -29,7 +29,7 @@ export function ConfirmDialog({
   onCancel,
 }: ConfirmDialogProps) {
   const { theme } = useTheme();
-  const confirmColor = destructive ? theme.colors.error : theme.colors.primary;
+  const confirmColor = destructive ? theme.colors.error : theme.colors.accent;
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
@@ -61,7 +61,7 @@ export function ConfirmDialog({
               hitSlop={touchHitSlop(20)}
               style={[styles.button, styles.confirmButton, { backgroundColor: confirmColor }]}
             >
-              <Text style={styles.confirmText}>{confirmLabel}</Text>
+              <Text style={[styles.confirmText, { color: destructive ? theme.colors.onStatus : theme.colors.onAccent }]}>{confirmLabel}</Text>
             </TouchableOpacity>
           </View>
         </Pressable>
@@ -119,7 +119,6 @@ const styles = StyleSheet.create({
     borderWidth: 0,
   },
   confirmText: {
-    color: '#FFFFFF',
     fontSize: 15,
     fontWeight: '700',
   },

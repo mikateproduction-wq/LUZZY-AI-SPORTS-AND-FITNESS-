@@ -124,12 +124,12 @@ export function DeleteAccountModal({ visible, expected, onClose, onFinished }: D
               <Text style={[styles.title, { color: theme.colors.text }]} accessibilityRole="header">{t('deleteAccount.successTitle')}</Text>
               <Text style={[styles.body, { color: theme.colors.textSecondary }]}>{t('deleteAccount.successBody')}</Text>
               <TouchableOpacity
-                style={[styles.button, styles.confirmButton, { backgroundColor: theme.colors.primary }]}
+                style={[styles.button, styles.confirmButton, { backgroundColor: theme.colors.accent }]}
                 onPress={handleFinished}
                 accessibilityRole="button"
                 activeOpacity={0.7}
               >
-                <Text style={styles.confirmText}>{t('common.close')}</Text>
+                <Text style={[styles.confirmText, { color: theme.colors.onAccent }]}>{t('common.close')}</Text>
               </TouchableOpacity>
             </>
           ) : (
@@ -207,7 +207,7 @@ export function DeleteAccountModal({ visible, expected, onClose, onFinished }: D
                   disabled={!canConfirm}
                   activeOpacity={0.7}
                 >
-                  <Text style={styles.confirmText}>{busy ? t('deleteAccount.submitting') : t('deleteAccount.confirm')}</Text>
+                  <Text style={[styles.confirmText, { color: canConfirm ? theme.colors.onStatus : theme.colors.textSecondary }]}>{busy ? t('deleteAccount.submitting') : t('deleteAccount.confirm')}</Text>
                 </TouchableOpacity>
               </View>
             </ScrollView>
@@ -276,7 +276,6 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   confirmText: {
-    color: '#FFFFFF',
     fontSize: 15,
     fontWeight: '700',
   },

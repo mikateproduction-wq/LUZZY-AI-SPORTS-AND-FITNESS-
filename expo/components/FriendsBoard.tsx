@@ -103,9 +103,9 @@ function InviteModal({ visible, onClose }: { visible: boolean; onClose: () => vo
               <Pressable
                 onPress={() => void copy()}
                 accessibilityRole="button"
-                style={[styles.button, { backgroundColor: theme.colors.primary }]}
+                style={[styles.button, { backgroundColor: theme.colors.accent }]}
               >
-                <Text style={styles.buttonText}>{t(copied ? 'invite.copied' : 'invite.copy')}</Text>
+                <Text style={[styles.buttonText, { color: theme.colors.onAccent }]}>{t(copied ? 'invite.copied' : 'invite.copy')}</Text>
               </Pressable>
             </>
           )}
@@ -192,9 +192,9 @@ export function FriendsBoard() {
         <Pressable
           onPress={() => setInviting(true)}
           accessibilityRole="button"
-          style={[styles.button, { backgroundColor: theme.colors.primary }]}
+          style={[styles.button, { backgroundColor: theme.colors.accent }]}
         >
-          <Text style={styles.buttonText}>{t('friends.invite')}</Text>
+          <Text style={[styles.buttonText, { color: theme.colors.onAccent }]}>{t('friends.invite')}</Text>
         </Pressable>
         <View style={styles.pasteRow}>
           <TextInput
@@ -299,7 +299,7 @@ const styles = StyleSheet.create({
   pasteRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   input: { flex: 1, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10 },
   button: { borderRadius: 12, paddingVertical: 12, alignItems: 'center' },
-  buttonText: { color: '#FFFFFF', fontWeight: '700' },
+  buttonText: { fontWeight: '700' },
   linkButton: { alignItems: 'center', paddingVertical: 8 },
   caption: { paddingHorizontal: 20, paddingVertical: 12, textAlign: 'center' },
   loading: { marginTop: 40, alignItems: 'center' },

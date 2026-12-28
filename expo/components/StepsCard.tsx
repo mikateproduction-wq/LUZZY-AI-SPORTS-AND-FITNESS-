@@ -10,7 +10,6 @@ import { DAILY_STEP_GOAL } from '@/lib/stepTally';
 import { BounceOnChange } from '@/components/BounceOnChange';
 import { ProgressRing } from '@/components/ProgressRing';
 
-const STEP_COLOR = '#4ECDC4';
 const COUNT_DURATION_MS = 600;
 
 /** Pas du jour et progression vers l'objectif, affichés sur l'accueil. */
@@ -99,7 +98,7 @@ export function StepsCard() {
           progress={progress}
           size={68}
           strokeWidth={7}
-          color={goalReached ? theme.colors.success : STEP_COLOR}
+          color={goalReached ? theme.colors.success : theme.colors.steps}
           trackColor={theme.colors.border}
         />
       </View>
@@ -110,8 +109,8 @@ export function StepsCard() {
     <View style={[styles.card, { backgroundColor: theme.colors.surface }]} accessibilityRole="summary">
       <View style={styles.header}>
         <BounceOnChange trigger={goalReached}>
-          <View style={[styles.iconWrap, { backgroundColor: STEP_COLOR + '20' }]}>
-            <Footprints color={STEP_COLOR} size={20} />
+          <View style={[styles.iconWrap, { backgroundColor: theme.colors.steps + '20' }]}>
+            <Footprints color={theme.colors.steps} size={20} />
           </View>
         </BounceOnChange>
         <Text style={[styles.title, { color: theme.colors.text }]}>{t('home.pedometer')}</Text>

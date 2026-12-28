@@ -107,14 +107,14 @@ export default function WeatherCard() {
           </View>
           <Text style={[styles.fallbackHelper, { color: theme.colors.textSecondary }]}>{t('weather.fallbackHelper')}</Text>
           <TouchableOpacity
-            style={[styles.manualCityBtn, { backgroundColor: theme.colors.primary }]}
+            style={[styles.manualCityBtn, { backgroundColor: theme.colors.accent }]}
             onPress={() => setShowCityModal(true)}
             activeOpacity={0.82}
             hitSlop={touchHitSlop(44)}
             accessibilityRole="button"
           >
-            <Pencil size={14} color="#FFFFFF" />
-            <Text style={styles.manualCityBtnText}>{t('weather.enterCityButton')}</Text>
+            <Pencil size={14} color={theme.colors.onAccent} />
+            <Text style={[styles.manualCityBtnText, { color: theme.colors.onAccent }]}>{t('weather.enterCityButton')}</Text>
           </TouchableOpacity>
         </View>
         {renderCityModal()}
@@ -208,7 +208,7 @@ export default function WeatherCard() {
               returnKeyType="search"
             />
             <TouchableOpacity
-              style={[styles.modalBtn, { backgroundColor: theme.colors.primary, opacity: cityInput.trim() ? 1 : 0.5 }]}
+              style={[styles.modalBtn, { backgroundColor: theme.colors.accent, opacity: cityInput.trim() ? 1 : 0.5 }]}
               onPress={handleManualCity}
               accessibilityRole="button"
               accessibilityState={{ disabled: !cityInput.trim() || cityLoading }}
@@ -217,9 +217,9 @@ export default function WeatherCard() {
               activeOpacity={0.85}
             >
               {cityLoading ? (
-                <ActivityIndicator size="small" color="#fff" />
+                <ActivityIndicator size="small" color={theme.colors.onAccent} />
               ) : (
-                <Text style={styles.modalBtnText}>{t('weather.validate')}</Text>
+                <Text style={[styles.modalBtnText, { color: theme.colors.onAccent }]}>{t('weather.validate')}</Text>
               )}
             </TouchableOpacity>
           </View>
@@ -271,7 +271,6 @@ const styles = StyleSheet.create({
     borderRadius: 14,
   },
   manualCityBtnText: {
-    color: '#FFFFFF',
     fontSize: 13,
     fontWeight: '800' as const,
   },
@@ -378,7 +377,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   modalBtnText: {
-    color: '#fff',
     fontSize: 14,
     fontWeight: '700' as const,
   },

@@ -47,14 +47,14 @@ export function ConfirmSignOutModal({
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={[styles.button, styles.confirmButton, { backgroundColor: theme.colors.primary }]}
+              style={[styles.button, styles.confirmButton, { backgroundColor: theme.colors.accent }]}
               onPress={onConfirm}
               accessibilityRole="button"
               accessibilityState={{ disabled: busy, busy: busy }}
               disabled={busy}
               activeOpacity={0.7}
             >
-              <Text style={styles.confirmText}>{busy ? t('signOutConfirm.busy') : t('auth.signOut')}</Text>
+              <Text style={[styles.confirmText, { color: theme.colors.onAccent }]}>{busy ? t('signOutConfirm.busy') : t('auth.signOut')}</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -108,7 +108,6 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   confirmText: {
-    color: '#FFFFFF',
     fontSize: 15,
     fontWeight: '700',
   },

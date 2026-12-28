@@ -265,7 +265,7 @@ export default function TimerScreen() {
           style={[
             styles.modeButton,
             {
-              backgroundColor: mode === 'stopwatch' ? theme.colors.primary : theme.colors.surface,
+              backgroundColor: mode === 'stopwatch' ? theme.colors.accent : theme.colors.surface,
             },
           ]}
           onPress={() => handleModeChange('stopwatch')}
@@ -273,14 +273,14 @@ export default function TimerScreen() {
           accessibilityState={{ selected: mode === 'stopwatch' }}
         >
           <Clock
-            color={mode === 'stopwatch' ? '#FFFFFF' : theme.colors.text}
+            color={mode === 'stopwatch' ? theme.colors.onAccent : theme.colors.text}
             size={20}
           />
           <Text
             style={[
               styles.modeText,
               {
-                color: mode === 'stopwatch' ? '#FFFFFF' : theme.colors.text,
+                color: mode === 'stopwatch' ? theme.colors.onAccent : theme.colors.text,
               },
             ]}
           >
@@ -291,7 +291,7 @@ export default function TimerScreen() {
           style={[
             styles.modeButton,
             {
-              backgroundColor: mode === 'timer' ? theme.colors.primary : theme.colors.surface,
+              backgroundColor: mode === 'timer' ? theme.colors.accent : theme.colors.surface,
             },
           ]}
           onPress={() => handleModeChange('timer')}
@@ -299,14 +299,14 @@ export default function TimerScreen() {
           accessibilityState={{ selected: mode === 'timer' }}
         >
           <TimerIcon
-            color={mode === 'timer' ? '#FFFFFF' : theme.colors.text}
+            color={mode === 'timer' ? theme.colors.onAccent : theme.colors.text}
             size={20}
           />
           <Text
             style={[
               styles.modeText,
               {
-                color: mode === 'timer' ? '#FFFFFF' : theme.colors.text,
+                color: mode === 'timer' ? theme.colors.onAccent : theme.colors.text,
               },
             ]}
           >
@@ -370,15 +370,15 @@ export default function TimerScreen() {
           <RotateCcw color={theme.colors.text} size={24} />
         </TouchableOpacity>
         <TouchableOpacity
-          style={[styles.mainButton, { backgroundColor: theme.colors.primary }]}
+          style={[styles.mainButton, { backgroundColor: theme.colors.accent }]}
           onPress={isRunning ? handlePause : handleStart}
           accessibilityRole="button"
           accessibilityLabel={isRunning ? t('a11y.pauseTimer') : t('a11y.startTimer')}
         >
           {isRunning ? (
-            <Pause color="#FFFFFF" size={32} />
+            <Pause color={theme.colors.onAccent} size={32} />
           ) : (
-            <Play color="#FFFFFF" size={32} />
+            <Play color={theme.colors.onAccent} size={32} />
           )}
         </TouchableOpacity>
       </View>

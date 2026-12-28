@@ -425,7 +425,7 @@ export default function CoachScreen() {
               style={[
                 styles.bubble,
                 {
-                  backgroundColor: isUser ? theme.colors.primary : theme.colors.surface,
+                  backgroundColor: isUser ? theme.colors.accent : theme.colors.surface,
                   borderColor: theme.colors.border,
                 },
                 isUser ? styles.bubbleUser : styles.bubbleAssistant,
@@ -442,7 +442,7 @@ export default function CoachScreen() {
               <Text
                 style={[
                   styles.bubbleText,
-                  { color: isUser ? "#FFFFFF" : theme.colors.text },
+                  { color: isUser ? theme.colors.onAccent : theme.colors.text },
                 ]}
               >
                 {item.text}
@@ -596,13 +596,13 @@ export default function CoachScreen() {
               style={[
                 styles.sendButton,
                 {
-                  backgroundColor: theme.colors.primary,
+                  backgroundColor: theme.colors.accent,
                   opacity: (!input.trim() && !pendingImageUri) || isSending ? 0.5 : 1,
                 },
               ]}
               testID="coach.send"
             >
-              <Send color="#FFFFFF" size={18} />
+              <Send color={theme.colors.onAccent} size={18} />
             </PressScale>
           </View>
         </View>

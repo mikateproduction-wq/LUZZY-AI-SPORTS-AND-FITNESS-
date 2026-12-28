@@ -45,11 +45,11 @@ function Chip({ label, selected, onPress }: ChipProps) {
         styles.chip,
         {
           borderColor: selected ? theme.colors.primary : theme.colors.border,
-          backgroundColor: selected ? theme.colors.primary : theme.colors.surface,
+          backgroundColor: selected ? theme.colors.accent : theme.colors.surface,
         },
       ]}
     >
-      <Text style={[styles.chipText, { color: selected ? '#FFFFFF' : theme.colors.text }]}>{label}</Text>
+      <Text style={[styles.chipText, { color: selected ? theme.colors.onAccent : theme.colors.text }]}>{label}</Text>
     </Pressable>
   );
 }

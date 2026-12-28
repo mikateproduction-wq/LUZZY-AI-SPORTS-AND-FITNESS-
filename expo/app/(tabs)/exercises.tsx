@@ -210,7 +210,7 @@ export default function ExercisesScreen() {
           <Text style={[styles.title, { color: theme.colors.text }]} numberOfLines={2} accessibilityRole="header">{t('exercises.homeTitle')}</Text>
           <View style={styles.headerBadges}>
             <View style={styles.flameBadge}>
-              <Flame size={16} color="#FF4D4D" fill="#FF4D4D" />
+              <Flame size={16} color={theme.colors.streak} fill={theme.colors.streak} />
             </View>
             <View style={[styles.countPill, { backgroundColor: theme.colors.primary + '14', borderColor: theme.colors.primary + '35' }]}>
               <Text style={[styles.countValue, { color: theme.colors.primary }]}>{filteredExercises.length}</Text>
@@ -340,11 +340,11 @@ export default function ExercisesScreen() {
         <View style={styles.challengesSection}>
           <View style={styles.challengesHeader}>
             <View style={styles.challengesTitleRow}>
-              <Trophy color="#F59E0B" size={15} />
+              <Trophy color={theme.colors.gold} size={15} />
               <Text style={[styles.challengesTitle, { color: theme.colors.text }]}>{t('exercises.dailyChallenges')}</Text>
             </View>
-            <View style={styles.challengesBadge}>
-              <Text style={styles.challengesBadgeText}>3</Text>
+            <View style={[styles.challengesBadge, { backgroundColor: theme.colors.gold + '20' }]}>
+              <Text style={[styles.challengesBadgeText, { color: theme.colors.gold }]}>3</Text>
             </View>
           </View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.challengesScroll}>
@@ -354,7 +354,7 @@ export default function ExercisesScreen() {
               return (
                 <PressScale
                   key={ch.id}
-                  style={[styles.challengeCard, { width: challengeCardWidth, backgroundColor: theme.colors.surface, borderColor: '#F59E0B30' }]}
+                  style={[styles.challengeCard, { width: challengeCardWidth, backgroundColor: theme.colors.surface, borderColor: theme.colors.gold + '30' }]}
                   onPress={() => router.push(`/exercise/${ch.id}` as any)}
                   accessibilityRole="button"
                   testID={`challenge.${ch.id}`}
@@ -397,7 +397,7 @@ export default function ExercisesScreen() {
                 style={[
                   styles.levelChip,
                   {
-                    backgroundColor: isSelected ? theme.colors.primary : theme.colors.surface,
+                    backgroundColor: isSelected ? theme.colors.accent : theme.colors.surface,
                     borderColor: isSelected ? theme.colors.primary : theme.colors.border,
                   },
                 ]}
@@ -410,7 +410,7 @@ export default function ExercisesScreen() {
                 testID={`exercises.level.${level.id}`}
                 activeOpacity={0.84}
               >
-                <Text style={[styles.categoryText, { color: isSelected ? '#FFFFFF' : theme.colors.text }]}>{t(level.nameKey)}</Text>
+                <Text style={[styles.categoryText, { color: isSelected ? theme.colors.onAccent : theme.colors.text }]}>{t(level.nameKey)}</Text>
               </TouchableOpacity>
             );
           })}
@@ -432,7 +432,7 @@ export default function ExercisesScreen() {
                 style={[
                   styles.categoryChip,
                   {
-                    backgroundColor: isSelected ? theme.colors.primary : theme.colors.surface,
+                    backgroundColor: isSelected ? theme.colors.accent : theme.colors.surface,
                     borderColor: isSelected ? theme.colors.primary : theme.colors.border,
                   },
                 ]}
@@ -445,8 +445,8 @@ export default function ExercisesScreen() {
                 testID={`exercises.category.${category.id}`}
                 activeOpacity={0.84}
               >
-                <Icon color={isSelected ? '#FFFFFF' : theme.colors.text} size={17} />
-                <Text style={[styles.categoryText, { color: isSelected ? '#FFFFFF' : theme.colors.text }]}>{t(category.nameKey)}</Text>
+                <Icon color={isSelected ? theme.colors.onAccent : theme.colors.text} size={17} />
+                <Text style={[styles.categoryText, { color: isSelected ? theme.colors.onAccent : theme.colors.text }]}>{t(category.nameKey)}</Text>
               </TouchableOpacity>
             );
           })}
@@ -661,12 +661,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 12,
-    backgroundColor: '#F59E0B20',
   },
   challengesBadgeText: {
     fontSize: 11,
     fontWeight: '800' as const,
-    color: '#F59E0B',
   },
   challengesScroll: {
     paddingHorizontal: 20,

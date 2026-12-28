@@ -3,7 +3,7 @@ import createContextHook from '@nkzw/create-context-hook';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing } from 'react-native';
 
-import { DEFAULT_THEME, THEMES } from '@/constants/themes';
+import { DEFAULT_THEME, resolveTheme, THEMES } from '@/constants/themes';
 import { useReduceMotion } from '@/hooks/useReduceMotion';
 import { Theme } from '@/types/fitness';
 import { logger } from '@/utils/logger';
@@ -30,8 +30,10 @@ export const [ThemeProvider, useTheme] = createContextHook(() => {
   const loadTheme = async () => {
     try {
       const savedThemeId = await AsyncStorage.getItem(THEME_STORAGE_KEY);
-      if (savedThemeId && THEMES[savedThemeId]) {
-        setTheme(THEMES[savedThemeId]);
+      if (savedThemeId) {
+        const saved = resolveTheme(savedThemeId);
+        setTheme(saved);
+        if (saved.id !== savedThemeId) await AsyncStorage.setItem(THEME_STORAGE_KEY, saved.id);
       }
     } catch (error) {
       logger.error('[Theme] loading error', error);
@@ -40,9 +42,8 @@ export const [ThemeProvider, useTheme] = createContextHook(() => {
     }
   };
 
-  const changeTheme = useCallback(async (themeId: string) => {
+  const changeTheme = useCallback(async (themeId: Theme['id']) => {
     const next = THEMES[themeId];
-    if (!next) return;
 
     const id = ++transitionId.current;
     if (reduceMotion) {

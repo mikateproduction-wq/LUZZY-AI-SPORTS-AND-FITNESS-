@@ -41,8 +41,8 @@ export interface UserProfile {
 }
 
 export interface Theme {
-  id: string;
-  name: string;
+  id: 'light' | 'dark';
+  isDark: boolean;
   colors: {
     primary: string;
     primaryDark: string;
@@ -56,6 +56,13 @@ export interface Theme {
     success: string;
     warning: string;
     error: string;
+    accent: string;
+    onAccent: string;
+    onStatus: string;
+    steps: string;
+    info: string;
+    gold: string;
+    streak: string;
   };
 }
 

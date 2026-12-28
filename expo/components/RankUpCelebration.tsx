@@ -6,17 +6,10 @@ import { Confetti } from '@/components/Confetti';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useProfile } from '@/contexts/ProfileContext';
 import { useTheme } from '@/contexts/ThemeContext';
-import type { Key } from '@/constants/i18n';
 import { useReduceMotion } from '@/hooks/useReduceMotion';
 import { SPRING } from '@/lib/motion';
+import { RANK_LABEL_KEYS } from '@/constants/ranks';
 import type { Rank } from '@/types/fitness';
-
-const RANK_LABEL_KEYS: Record<Rank, Key> = {
-  bronze: 'profile.rankBronze',
-  silver: 'profile.rankSilver',
-  gold: 'profile.rankGold',
-  diamond: 'profile.rankDiamond',
-};
 
 const FADE_MS = 220;
 
@@ -88,9 +81,9 @@ export function RankUpCelebration() {
     >
       <View style={[styles.card, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}>
         <Animated.View
-          style={[styles.badge, { backgroundColor: theme.colors.primary, transform: [{ scale: badgeScale }] }]}
+          style={[styles.badge, { backgroundColor: theme.colors.accent, transform: [{ scale: badgeScale }] }]}
         >
-          <Trophy color="#FFFFFF" size={44} />
+          <Trophy color={theme.colors.onAccent} size={44} />
         </Animated.View>
         <Text style={[styles.title, { color: theme.colors.text }]} accessibilityRole="header">
           {t('rank.upTitle')}
@@ -101,9 +94,9 @@ export function RankUpCelebration() {
         <Pressable
           onPress={dismissRankUp}
           accessibilityRole="button"
-          style={[styles.button, { backgroundColor: theme.colors.primary }]}
+          style={[styles.button, { backgroundColor: theme.colors.accent }]}
         >
-          <Text style={styles.buttonText}>{t('common.close')}</Text>
+          <Text style={[styles.buttonText, { color: theme.colors.onAccent }]}>{t('common.close')}</Text>
         </Pressable>
         <Confetti trigger={confettiTrigger} />
       </View>
@@ -162,7 +155,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   buttonText: {
-    color: '#FFFFFF',
     fontSize: 15,
     fontWeight: '700',
   },

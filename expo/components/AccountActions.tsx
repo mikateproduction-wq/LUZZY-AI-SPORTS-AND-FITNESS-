@@ -98,8 +98,8 @@ export function AccountActions() {
           accessibilityRole="button"
           activeOpacity={0.8}
         >
-          <Trash2 color="#FFFFFF" size={18} />
-          <Text style={styles.deleteButtonText}>{t('deleteAccount.title')}</Text>
+          <Trash2 color={theme.colors.onStatus} size={18} />
+          <Text style={[styles.deleteButtonText, { color: theme.colors.onStatus }]}>{t('deleteAccount.title')}</Text>
         </TouchableOpacity>
       </View>
 
@@ -170,7 +170,6 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   deleteButtonText: {
-    color: '#FFFFFF',
     fontSize: 15,
     fontWeight: '700',
   },

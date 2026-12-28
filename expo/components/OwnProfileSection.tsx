@@ -258,10 +258,10 @@ export function OwnProfileSection() {
               style={[
                 styles.button,
                 styles.primaryButton,
-                { backgroundColor: theme.colors.primary, opacity: submitting ? 0.6 : 1 },
+                { backgroundColor: theme.colors.accent, opacity: submitting ? 0.6 : 1 },
               ]}
             >
-              <Text style={[styles.buttonText, { color: '#FFFFFF' }]}>{submitting ? t('common.saving') : t('common.save')}</Text>
+              <Text style={[styles.buttonText, { color: theme.colors.onAccent }]}>{submitting ? t('common.saving') : t('common.save')}</Text>
             </Pressable>
           </View>
         </View>

@@ -8,7 +8,6 @@ import { MOTION } from '@/lib/motion';
 import { DAILY_STEP_GOAL } from '@/lib/stepTally';
 import { compactSteps, weekdayIndex, weekTotal, type StepWeek } from '@/lib/stepWeek';
 
-const STEP_COLOR = '#4ECDC4';
 const CHART_HEIGHT = 140;
 /** Un jour avec peu de pas reste visible. */
 const MIN_BAR_HEIGHT = 4;
@@ -69,7 +68,7 @@ export function StepsWeekChart({ week }: { week: StepWeek }) {
         />
         {week.days.map((steps, index) => (
           <View key={WEEKDAY_KEYS[index]} style={styles.column}>
-            <DayBar height={heightFor(steps)} color={steps >= DAILY_STEP_GOAL ? theme.colors.success : STEP_COLOR} />
+            <DayBar height={heightFor(steps)} color={steps >= DAILY_STEP_GOAL ? theme.colors.success : theme.colors.steps} />
           </View>
         ))}
       </View>

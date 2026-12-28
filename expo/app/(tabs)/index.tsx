@@ -1,4 +1,5 @@
 import React, { useCallback, useState } from 'react';
+import { RANK_LABEL_KEYS } from '@/constants/ranks';
 import { AnimatedReveal } from '@/components/AnimatedReveal';
 import { AnimatedNumber } from '@/components/AnimatedNumber';
 import { SpinningLogo } from '@/components/SpinningLogo';
@@ -76,7 +77,7 @@ export default function HomeScreen() {
                       accessible
                       accessibilityLabel={t('streak.a11y', { count: String(streak) })}
                     >
-                      <Flame size={16} color="#FF4D4D" fill="#FF4D4D" />
+                      <Flame size={16} color={theme.colors.streak} fill={theme.colors.streak} />
                       <Text style={[styles.streakText, { color: theme.colors.text }]}>
                         {streak} {t('streak.label')}
                       </Text>
@@ -86,13 +87,13 @@ export default function HomeScreen() {
               <TouchableOpacity
                 style={[styles.rankBadge, { backgroundColor: theme.colors.surface }]}
                 accessibilityRole="button"
-                accessibilityLabel={`${t('profile.rank')} ${rankInfo.rank.toUpperCase()}`}
+                accessibilityLabel={`${t('profile.rank')} ${t(RANK_LABEL_KEYS[rankInfo.rank])}`}
                 hitSlop={touchHitSlop(32)}
                 onPress={() => router.push('/(tabs)/profile')}
               >
                 <Trophy size={16} color={rankInfo.rank === 'diamond' ? '#00CED1' : rankInfo.rank === 'gold' ? '#FFD700' : rankInfo.rank === 'silver' ? '#C0C0C0' : '#CD7F32'} />
                 <Text style={[styles.rankText, { color: theme.colors.text }]}>
-                  {rankInfo.rank.toUpperCase()}
+                  {t(RANK_LABEL_KEYS[rankInfo.rank])}
                 </Text>
               </TouchableOpacity>
               </View>
@@ -122,8 +123,8 @@ export default function HomeScreen() {
               </View>
               <View style={[styles.statDivider, { backgroundColor: theme.colors.border }]} />
               <View style={styles.statBlock}>
-                <View style={[styles.statIconWrap, { backgroundColor: '#3B82F615' }]}>
-                  <Clock size={16} color="#3B82F6" />
+                <View style={[styles.statIconWrap, { backgroundColor: theme.colors.info + '15' }]}>
+                  <Clock size={16} color={theme.colors.info} />
                 </View>
                 <AnimatedNumber value={today.exerciseMinutes} style={[styles.statValue, { color: theme.colors.text }]} />
                 <Text style={[styles.statLabel, { color: theme.colors.textSecondary }]}>{t('home.minutesLabel')}</Text>
@@ -166,8 +167,8 @@ export default function HomeScreen() {
                 accessibilityRole="button"
                 accessibilityLabel={t('home.startTimer')}
               >
-                <View style={[styles.actionIcon, { backgroundColor: '#3B82F615' }]}>
-                  <Timer size={22} color="#3B82F6" />
+                <View style={[styles.actionIcon, { backgroundColor: theme.colors.info + '15' }]}>
+                  <Timer size={22} color={theme.colors.info} />
                 </View>
                 <View style={styles.actionContent}>
                   <Text style={[styles.actionTitle, { color: theme.colors.text }]}>{t('home.startTimer')}</Text>
@@ -204,8 +205,8 @@ export default function HomeScreen() {
                 onPress={() => router.push('/(tabs)/profile')}
                 accessibilityRole="button"
               >
-                <View style={[styles.actionIcon, { backgroundColor: '#F59E0B15' }]}>
-                  <User size={22} color="#F59E0B" />
+                <View style={[styles.actionIcon, { backgroundColor: theme.colors.gold + '15' }]}>
+                  <User size={22} color={theme.colors.gold} />
                 </View>
                 <View style={styles.actionContent}>
                   <Text style={[styles.actionTitle, { color: theme.colors.text }]}>{t('home.myProfile')}</Text>

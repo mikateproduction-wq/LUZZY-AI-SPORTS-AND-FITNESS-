@@ -1,16 +1,4 @@
-/**
- * Couleurs de navigation dérivées du thème de l'application, sans dépendance native (testable).
- * Sans elles, React Navigation peint son fond clair par défaut derrière les écrans : il apparaît
- * comme un flash blanc pendant la transition entre deux onglets.
- */
-
-/** Vrai si une couleur #RRGGBB est sombre (luminance perçue). */
-export function isDarkColor(hex: string): boolean {
-  const match = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
-  if (!match) return false;
-  const [r, g, b] = match.slice(1).map((part) => parseInt(part, 16));
-  return (0.299 * r + 0.587 * g + 0.114 * b) / 255 < 0.5;
-}
+/** Réglages de navigation sans dépendance native (testables). */
 
 /** Durée du changement d'onglet, en millisecondes. */
 export const TAB_CROSS_FADE_MS = 200;

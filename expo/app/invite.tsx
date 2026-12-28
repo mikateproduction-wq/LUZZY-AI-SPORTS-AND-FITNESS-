@@ -70,9 +70,9 @@ export default function InviteScreen() {
             onPress={() => void accept()}
             disabled={busy}
             accessibilityRole="button"
-            style={[styles.button, { backgroundColor: theme.colors.primary, opacity: busy ? 0.5 : 1 }]}
+            style={[styles.button, { backgroundColor: theme.colors.accent, opacity: busy ? 0.5 : 1 }]}
           >
-            <Text style={styles.buttonText}>{t('invite.accept')}</Text>
+            <Text style={[styles.buttonText, { color: theme.colors.onAccent }]}>{t('invite.accept')}</Text>
           </Pressable>
         )}
         <Pressable onPress={close} accessibilityRole="button" style={styles.close}>
@@ -91,6 +91,6 @@ const styles = StyleSheet.create({
   title: { fontSize: 24, fontWeight: '800', textAlign: 'center' },
   body: { fontSize: 15, textAlign: 'center', lineHeight: 22 },
   button: { borderRadius: 14, paddingVertical: 16, alignItems: 'center' },
-  buttonText: { color: '#FFFFFF', fontSize: 16, fontWeight: '700' },
+  buttonText: { fontSize: 16, fontWeight: '700' },
   close: { alignItems: 'center', paddingVertical: 8 },
 });

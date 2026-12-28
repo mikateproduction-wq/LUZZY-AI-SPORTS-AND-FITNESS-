@@ -127,13 +127,13 @@ export default function SettingsScreen() {
                 </Text>
               </View>
               <TouchableOpacity
-                style={[styles.signInBtn, { backgroundColor: theme.colors.primary }]}
+                style={[styles.signInBtn, { backgroundColor: theme.colors.accent }]}
                 onPress={() => router.push('/auth')}
                 accessibilityRole="button"
                 hitSlop={touchHitSlop(40)}
                 activeOpacity={0.8}
               >
-                <Text style={styles.signInBtnText}>{t('auth.signInTitle')}</Text>
+                <Text style={[styles.signInBtnText, { color: theme.colors.onAccent }]}>{t('auth.signInTitle')}</Text>
               </TouchableOpacity>
             </View>
           )}
@@ -150,51 +150,36 @@ export default function SettingsScreen() {
             {t('settings.chooseTheme')}
           </Text>
 
-          <View style={styles.themesGrid}>
-            {availableThemes.map((availableTheme) => {
-              const isSelected = theme.id === availableTheme.id;
+          <View style={styles.themesGrid} accessibilityRole="radiogroup">
+            {availableThemes.map((option) => {
+              const isSelected = theme.id === option.id;
+              const label = t(option.isDark ? 'settings.themeDark' : 'settings.themeLight');
               return (
                 <TouchableOpacity
-                  key={availableTheme.id}
+                  key={option.id}
                   style={[
                     styles.themeCard,
                     {
                       backgroundColor: theme.colors.surface,
                       borderColor: isSelected ? theme.colors.primary : theme.colors.border,
-                      borderWidth: isSelected ? 2 : 1,
                     },
                   ]}
-                  onPress={() => changeTheme(availableTheme.id)}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: isSelected }}
+                  onPress={() => changeTheme(option.id)}
+                  accessibilityRole="radio"
+                  accessibilityLabel={label}
+                  accessibilityState={{ checked: isSelected }}
+                  activeOpacity={0.8}
                 >
-                  <View style={styles.themePreview}>
-                    <View
-                      style={[
-                        styles.themeColorBlock,
-                        { backgroundColor: availableTheme.colors.primary },
-                      ]}
-                    />
-                    <View
-                      style={[
-                        styles.themeColorBlock,
-                        { backgroundColor: availableTheme.colors.secondary },
-                      ]}
-                    />
-                    <View
-                      style={[
-                        styles.themeColorBlock,
-                        { backgroundColor: availableTheme.colors.background },
-                      ]}
-                    />
+                  <View style={[styles.themePreview, { backgroundColor: option.colors.background, borderColor: option.colors.border }]}>
+                    <View style={[styles.previewTitle, { backgroundColor: option.colors.text }]} />
+                    <View style={[styles.previewLine, { backgroundColor: option.colors.textSecondary }]} />
+                    <View style={[styles.previewButton, { backgroundColor: option.colors.accent }]} />
                   </View>
                   <View style={styles.themeInfo}>
-                    <Text style={[styles.themeName, { color: theme.colors.text }]}>
-                      {availableTheme.name}
-                    </Text>
+                    <Text style={[styles.themeName, { color: theme.colors.text }]}>{label}</Text>
                     {isSelected && (
-                      <View style={[styles.checkIcon, { backgroundColor: theme.colors.primary }]}>
-                        <Check color="#FFFFFF" size={12} />
+                      <View style={[styles.checkIcon, { backgroundColor: theme.colors.accent }]}>
+                        <Check color={theme.colors.onAccent} size={12} />
                       </View>
                     )}
                   </View>
@@ -215,14 +200,14 @@ export default function SettingsScreen() {
             {t('settings.chooseLanguage')}
           </Text>
 
-          <View style={styles.themesGrid}>
+          <View style={styles.langList}>
             {availableLanguages.map((lang) => {
               const isSelected = language === lang.code;
               return (
                 <TouchableOpacity
                   key={lang.code}
                   style={[
-                    styles.themeCard,
+                    styles.langCard,
                     {
                       backgroundColor: theme.colors.surface,
                       borderColor: isSelected ? theme.colors.primary : theme.colors.border,
@@ -237,13 +222,13 @@ export default function SettingsScreen() {
                   <View style={styles.langBadgeWrap}>
                     <Text style={styles.langFlag}>{lang.flag}</Text>
                   </View>
-                  <View style={styles.themeInfo}>
+                  <View style={styles.langInfo}>
                     <Text style={[styles.themeName, { color: theme.colors.text }]}>
                       {lang.label}
                     </Text>
                     {isSelected && (
-                      <View style={[styles.checkIcon, { backgroundColor: theme.colors.primary }]}>
-                        <Check color="#FFFFFF" size={12} />
+                      <View style={[styles.checkIcon, { backgroundColor: theme.colors.accent }]}>
+                        <Check color={theme.colors.onAccent} size={12} />
                       </View>
                     )}
                   </View>
@@ -312,7 +297,7 @@ export default function SettingsScreen() {
                         style={[
                           styles.timePreset,
                           {
-                            backgroundColor: prefs.hour === h && prefs.minute === 0 ? theme.colors.primary : theme.colors.background,
+                            backgroundColor: prefs.hour === h && prefs.minute === 0 ? theme.colors.accent : theme.colors.background,
                             borderColor: theme.colors.border,
                           },
                         ]}
@@ -324,7 +309,7 @@ export default function SettingsScreen() {
                         <Text
                           style={[
                             styles.timePresetText,
-                            { color: prefs.hour === h && prefs.minute === 0 ? '#FFFFFF' : theme.colors.text },
+                            { color: prefs.hour === h && prefs.minute === 0 ? theme.colors.onAccent : theme.colors.text },
                           ]}
                         >
                           {h}:00
@@ -346,7 +331,7 @@ export default function SettingsScreen() {
                         style={[
                           styles.timePreset,
                           {
-                            backgroundColor: prefs.hour === h && prefs.minute === 0 ? theme.colors.primary : theme.colors.background,
+                            backgroundColor: prefs.hour === h && prefs.minute === 0 ? theme.colors.accent : theme.colors.background,
                             borderColor: theme.colors.border,
                           },
                         ]}
@@ -358,7 +343,7 @@ export default function SettingsScreen() {
                         <Text
                           style={[
                             styles.timePresetText,
-                            { color: prefs.hour === h && prefs.minute === 0 ? '#FFFFFF' : theme.colors.text },
+                            { color: prefs.hour === h && prefs.minute === 0 ? theme.colors.onAccent : theme.colors.text },
                           ]}
                         >
                           {h}:00
@@ -395,14 +380,14 @@ export default function SettingsScreen() {
           </Text>
 
           <TouchableOpacity
-            style={[styles.emailButton, { backgroundColor: theme.colors.primary }]}
+            style={[styles.emailButton, { backgroundColor: theme.colors.accent }]}
             onPress={handleEmailPress}
             activeOpacity={0.8}
             accessibilityRole="button"
             accessibilityLabel={t('settings.contactUs')}
           >
-            <Mail color="#FFFFFF" size={20} />
-            <Text style={styles.emailButtonText}>{t('settings.contactUs')}</Text>
+            <Mail color={theme.colors.onAccent} size={20} />
+            <Text style={[styles.emailButtonText, { color: theme.colors.onAccent }]}>{t('settings.contactUs')}</Text>
           </TouchableOpacity>
 
           <View style={styles.socialDivider}>
@@ -472,6 +457,7 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   themesGrid: {
+    flexDirection: 'row',
     gap: 12,
   },
   langBadgeWrap: {
@@ -486,24 +472,54 @@ const styles = StyleSheet.create({
   langFlag: {
     fontSize: 24,
   },
-  themeCard: {
+  langList: {
+    gap: 12,
+  },
+  langCard: {
     padding: 16,
     borderRadius: 16,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 16,
   },
-  themePreview: {
+  langInfo: {
+    flex: 1,
     flexDirection: 'row',
-    gap: 4,
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
-  themeColorBlock: {
-    width: 24,
-    height: 24,
-    borderRadius: 6,
+  themeCard: {
+    flex: 1,
+    padding: 12,
+    borderRadius: 16,
+    borderWidth: 2,
+    gap: 10,
+  },
+  themePreview: {
+    height: 84,
+    padding: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+    gap: 6,
+  },
+  previewTitle: {
+    width: '60%',
+    height: 8,
+    borderRadius: 4,
+  },
+  previewLine: {
+    width: '85%',
+    height: 5,
+    borderRadius: 3,
+  },
+  previewButton: {
+    width: '45%',
+    height: 18,
+    borderRadius: 9,
+    marginTop: 'auto',
   },
   themeInfo: {
-    flex: 1,
+    minHeight: 20,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -598,7 +614,6 @@ const styles = StyleSheet.create({
     borderRadius: 10,
   },
   signInBtnText: {
-    color: '#FFFFFF',
     fontSize: 14,
     fontWeight: '600' as const,
   },
@@ -646,7 +661,6 @@ const styles = StyleSheet.create({
     elevation: 6,
   },
   emailButtonText: {
-    color: '#FFFFFF',
     fontSize: 15,
     fontWeight: '600' as const,
   },

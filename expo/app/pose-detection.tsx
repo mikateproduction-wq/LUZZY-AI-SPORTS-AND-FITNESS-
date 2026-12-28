@@ -8,6 +8,7 @@ import {
   Animated,
 } from 'react-native';
 import { router, Stack } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import { ArrowLeft, Zap } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useReduceMotion } from '@/hooks/useReduceMotion';
@@ -524,6 +525,7 @@ export default function PoseDetectionScreen() {
   return (
     <>
       <Stack.Screen options={{ headerShown: false, animation: 'slide_from_bottom' }} />
+      <StatusBar style="light" />
       <View style={styles.fullScreen}>
         {Platform.OS === 'web' ? (
           <View ref={containerRef} style={styles.fullScreen} />

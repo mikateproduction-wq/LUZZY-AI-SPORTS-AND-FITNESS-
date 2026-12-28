@@ -1,4 +1,5 @@
 import { LinearGradient } from 'expo-linear-gradient';
+import { StatusBar } from 'expo-status-bar';
 import React from 'react';
 import { ImageBackground, StyleSheet, type ImageSourcePropType } from 'react-native';
 
@@ -28,6 +29,7 @@ export function AuthBackground({ children }: AuthBackgroundProps) {
         resizeMode="cover"
       >
         <LinearGradient colors={OVERLAY_COLORS} style={styles.fill}>
+          <StatusBar style="light" />
           {children}
         </LinearGradient>
       </ImageBackground>
@@ -41,6 +43,7 @@ export function AuthBackground({ children }: AuthBackgroundProps) {
       end={{ x: 1, y: 1 }}
       style={styles.fill}
     >
+      <StatusBar style="light" />
       {children}
     </LinearGradient>
   );
