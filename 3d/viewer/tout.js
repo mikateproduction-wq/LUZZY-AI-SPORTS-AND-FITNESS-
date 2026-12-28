@@ -1,0 +1,6 @@
+const {chromium}=require('playwright');const fs=require('fs');
+(async()=>{const br=await chromium.launch({args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});const pg=await br.newPage({viewport:{width:1040,height:760}});let bad=0;
+pg.on('pageerror',e=>{bad++;console.log('ERR',e.message)});pg.on('console',m=>{if(m.type()==='error'){bad++;console.log('LOG',m.text())}});
+await pg.goto('file://'+require('path').resolve(__dirname,'../apercu_web/LUZZY-150-animations-3D.html'));await pg.waitForTimeout(4000);await pg.screenshot({path:'/tmp/g0.png'});const N=await pg.evaluate('D.length');await pg.setViewportSize({width:300,height:760});fs.mkdirSync('/tmp/g',{recursive:true});
+for(let i=0;i<N;i++){await pg.evaluate(([i,w])=>{sel(w);show(i);post('still',true,3)},[i,i%2?'femme':'homme']);await pg.waitForTimeout(260);await pg.locator('#f').screenshot({path:`/tmp/g/${String(i).padStart(3,'0')}.png`})}
+const L=await pg.evaluate('(window.log||[]).map(String)');const c={};for(const x of L){let t=x;try{const o=JSON.parse(x);t=o.type+(o.type==='error'?':'+(o.message||o.id):'')}catch{}c[t]=(c[t]||0)+1}console.log(N,'erreurs',bad,JSON.stringify(c));await br.close()})();

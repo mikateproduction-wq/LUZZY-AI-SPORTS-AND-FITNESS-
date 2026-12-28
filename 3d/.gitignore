@@ -1,0 +1,10 @@
+venv/
+node_modules/
+mpfb2/
+__pycache__/
+*.so
+*.blend1
+sheets/
+app3d/
+apercu_web/
+viewer/viewer.html

@@ -1,0 +1,5 @@
+import { build } from 'esbuild'; import fs from 'fs';
+const r = await build({ entryPoints: ['viewer.js'], bundle: true, minify: true, write: false, format: 'iife', target: 'es2019', legalComments: 'none' });
+const js = r.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
+fs.writeFileSync('viewer.html', `<!DOCTYPE html><!-- Contient three.js (c) 2010-2026 three.js authors et fflate (c) 2023 Arjun Barrett, licence MIT : https://opensource.org/license/mit --><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'"><style>html,body{margin:0;height:100%;overflow:hidden;background:transparent}canvas{width:100%;height:100%;display:block;touch-action:pan-y}</style></head><body><canvas id="c"></canvas><script>${js}</script></body></html>`);
+console.log('viewer.html', Math.round(fs.statSync('viewer.html').size / 1024), 'Ko');
