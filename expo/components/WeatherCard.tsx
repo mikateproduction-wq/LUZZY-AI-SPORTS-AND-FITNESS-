@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { Wind, Droplets, MapPin, Pencil, X } from 'lucide-react-native';
 
+import { useAppVisible } from '@/contexts/AppVisibleContext';
 import { useTheme } from '@/contexts/ThemeContext';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { requestUserLocation, geocodeCityName, type ResolvedLocation } from '@/services/locationService';
@@ -25,6 +26,7 @@ type Status = 'loading' | 'ready' | 'denied' | 'error';
 export default function WeatherCard() {
   const { theme } = useTheme();
   const { t } = useLanguage();
+  const appVisible = useAppVisible();
   const [status, setStatus] = useState<Status>('loading');
   const [location, setLocation] = useState<ResolvedLocation | null>(null);
   const [weather, setWeather] = useState<WeatherData | null>(null);
@@ -60,8 +62,8 @@ export default function WeatherCard() {
   }, [loadWeatherFor]);
 
   useEffect(() => {
-    fetchAll();
-  }, [fetchAll]);
+    if (appVisible) fetchAll();
+  }, [appVisible, fetchAll]);
 
   const handleManualCity = useCallback(async () => {
     // Sanitize before any network call: charset allowlist + length cap (CWE-20).

@@ -3,7 +3,7 @@ import { router, Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import * as SplashScreen from "expo-splash-screen";
 import * as Linking from "expo-linking";
-import React, { useEffect, useRef, useState, useCallback } from "react";
+import React, { memo, useEffect, useRef, useState, useCallback } from "react";
 import { Animated, Easing, StyleSheet, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 
@@ -13,6 +13,7 @@ import { ProfileProvider } from "@/contexts/ProfileContext";
 import { ActivityProvider } from "@/contexts/ActivityContext";
 import { FavoritesProvider } from "@/contexts/FavoritesContext";
 import { NotificationProvider } from "@/contexts/NotificationContext";
+import { AppVisibleProvider } from "@/contexts/AppVisibleContext";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import IntroVideoOverlay from "@/components/IntroVideoOverlay";
 import { ResponsiveFrame } from "@/components/ResponsiveFrame";
@@ -31,36 +32,66 @@ const queryClient = new QueryClient();
 
 type AppPhase = "intro" | "loading" | "routing" | "ready";
 
-interface StartupRouteControllerProps {
+interface AppPreloaderProps {
   enabled: boolean;
   onReady: () => void;
 }
 
-function StartupRouteController({ enabled, onReady }: StartupRouteControllerProps) {
-  const { user, profile, isLoading } = useAuth();
-  const hasRoutedRef = useRef<boolean>(false);
+/**
+ * Prépare l'application derrière la fin de la vidéo, pour ne pas la construire sur un écran noir.
+ * Réservé aux sessions déjà ouvertes : sur iOS, l'écran de connexion est une fenêtre modale qui passerait
+ * par-dessus la vidéo.
+ */
+function AppPreloader({ enabled, onReady }: AppPreloaderProps) {
+  const { user, isLoading } = useAuth();
+  const canPreload = enabled && !isLoading && user !== null;
 
   useEffect(() => {
-    if (!enabled || isLoading || hasRoutedRef.current) return;
+    if (canPreload) onReady();
+  }, [canPreload, onReady]);
+
+  return null;
+}
+
+interface StartupRouteControllerProps {
+  /** La vidéo et le chargement sont terminés : une fenêtre modale peut s'ouvrir. */
+  introDone: boolean;
+  onReady: () => void;
+}
+
+function StartupRouteController({ introDone, onReady }: StartupRouteControllerProps) {
+  const { user, profile, isLoading } = useAuth();
+  const [routed, setRouted] = useState<boolean>(false);
+  const hasRoutedRef = useRef<boolean>(false);
+  const opensAppRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    if (isLoading || hasRoutedRef.current || (!user && !introDone)) return;
 
     hasRoutedRef.current = true;
+    opensAppRef.current = user !== null && profile !== null;
     router.replace(!user ? "/auth" : profile ? "/(tabs)" : "/onboarding");
-    // Démarrage à froid par un lien d'ami : la redirection initiale ne doit pas le perdre.
-    if (user && profile) {
-      void Linking.getInitialURL()
-        .then((url) => {
-          const token = url ? parseInviteToken(url) : null;
-          if (token) router.push({ pathname: "/invite", params: { token } });
-        })
-        .catch((error) => logger.error("[App] lien initial illisible", error));
-    }
+    setRouted(true);
+  }, [introDone, isLoading, user, profile]);
 
-    const frame = requestAnimationFrame(() => {
-      requestAnimationFrame(onReady);
+  // Démarrage à froid par un lien d'ami : la redirection initiale ne doit pas le perdre.
+  useEffect(() => {
+    if (!routed || !introDone || !opensAppRef.current) return;
+    void Linking.getInitialURL()
+      .then((url) => {
+        const token = url ? parseInviteToken(url) : null;
+        if (token) router.push({ pathname: "/invite", params: { token } });
+      })
+      .catch((error) => logger.error("[App] lien initial illisible", error));
+  }, [introDone, routed]);
+
+  useEffect(() => {
+    if (!routed) return;
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(onReady);
     });
-
     return () => cancelAnimationFrame(frame);
-  }, [enabled, isLoading, onReady, user, profile]);
+  }, [onReady, routed]);
 
   return null;
 }
@@ -78,7 +109,8 @@ function BannedAccountRedirect() {
   return null;
 }
 
-function RootLayoutNav() {
+/** Mémorisée : les étapes du démarrage ne doivent pas redessiner toute l'application. */
+const RootLayoutNav = memo(function RootLayoutNav() {
   const { t } = useLanguage();
   const { theme } = useTheme();
   return (
@@ -109,12 +141,15 @@ function RootLayoutNav() {
     </ResponsiveFrame>
     </NavigationTheme>
   );
-}
+});
 
 export default function RootLayout() {
   const [phase, setPhase] = useState<AppPhase>("intro");
+  const [preloadAllowed, setPreloadAllowed] = useState(false);
   const [showApp, setShowApp] = useState(false);
+  const [destinationReady, setDestinationReady] = useState(false);
 
+  const preloadedRef = useRef<boolean>(false);
   const [appOpacity] = useState(() => new Animated.Value(0));
 
   useEffect(() => {
@@ -122,9 +157,17 @@ export default function RootLayout() {
   }, []);
 
   // La vidéo s'est déjà fondue au noir, et l'écran de chargement démarre sur du noir : aucun voile entre les deux.
+  const handlePreloadAllowed = useCallback(() => setPreloadAllowed(true), []);
+
+  const handlePreloaded = useCallback(() => {
+    preloadedRef.current = true;
+    setShowApp(true);
+  }, []);
+
   const handleIntroFinished = useCallback(() => {
-    logger.log("[App] Intro finished — showing loading");
-    setPhase("loading");
+    logger.log("[App] Intro finished");
+    // Application déjà prête derrière la vidéo : elle apparaît sans passer par l'écran de chargement.
+    setPhase(preloadedRef.current ? "routing" : "loading");
   }, []);
 
   const handleLoadingFinished = useCallback(() => {
@@ -132,14 +175,18 @@ export default function RootLayout() {
     setPhase("routing");
   }, []);
 
-  const handleStartupDestinationReady = useCallback(() => {
+  const handleStartupDestinationReady = useCallback(() => setDestinationReady(true), []);
+
+  // L'application apparaît quand la vidéo est terminée et que l'écran d'arrivée est prêt.
+  useEffect(() => {
+    if (phase !== "routing" || !destinationReady) return;
     Animated.timing(appOpacity, {
       toValue: 1,
       duration: 400,
       easing: Easing.out(Easing.cubic),
       useNativeDriver: true,
     }).start(() => setPhase("ready"));
-  }, [appOpacity]);
+  }, [appOpacity, destinationReady, phase]);
 
   return (
     <QueryClientProvider client={queryClient}>
@@ -152,11 +199,19 @@ export default function RootLayout() {
                   <FavoritesProvider>
                   <NotificationProvider>
                   <View style={styles.root}>
-                    {(showApp || phase === "ready") && (
-                      <Animated.View style={[StyleSheet.absoluteFill, { opacity: phase === "ready" ? 1 : appOpacity }]}>
-                        <RootLayoutNav />
+                    <AppPreloader enabled={preloadAllowed} onReady={handlePreloaded} />
+
+                    {showApp && (
+                      <Animated.View
+                        style={[StyleSheet.absoluteFill, { opacity: phase === "ready" ? 1 : appOpacity }]}
+                        accessibilityElementsHidden={phase !== "ready"}
+                        importantForAccessibility={phase === "ready" ? "auto" : "no-hide-descendants"}
+                      >
+                        <AppVisibleProvider value={phase === "ready"}>
+                          <RootLayoutNav />
+                        </AppVisibleProvider>
                         <StartupRouteController
-                          enabled={phase === "routing"}
+                          introDone={phase === "routing" || phase === "ready"}
                           onReady={handleStartupDestinationReady}
                         />
                       </Animated.View>
@@ -170,12 +225,13 @@ export default function RootLayout() {
 
                     {phase === "intro" && (
                       <View style={StyleSheet.absoluteFill}>
-                        <IntroVideoOverlay onFinished={handleIntroFinished} />
+                        <IntroVideoOverlay onPreload={handlePreloadAllowed} onFinished={handleIntroFinished} />
                       </View>
                     )}
 
                     <ThemeVeil />
-                    {phase !== "ready" && <StatusBar style="light" />}
+                    {/* Remontée avec l'application, pour rester prioritaire sur la barre d'état du thème clair. */}
+                    {phase !== "ready" && <StatusBar key={showApp ? "app" : "intro"} style="light" />}
                   </View>
                   </NotificationProvider>
                 </FavoritesProvider>

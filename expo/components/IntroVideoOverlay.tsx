@@ -18,10 +18,16 @@ const FADE_OUT_START_S = 12;
 const FADE_OUT_MS = 1100;
 /** Bref temps de noir complet avant l'application. */
 const BLACK_HOLD_MS = 200;
+/** L'application se prépare derrière la vidéo à partir de cet instant, pour être prête avant le noir. */
+const PRELOAD_AT_S = 9;
+/** Vidéo interrompue avant cet instant : on laisse le fondu démarrer, puis on prépare l'application. */
+const PRELOAD_DELAY_MS = 100;
 /** Au-delà de cette largeur (tablettes), la vidéo n'est plus agrandie, pour rester nette. */
 const VIDEO_MAX_WIDTH = 600;
 
 interface Props {
+  /** La vidéo approche de sa fin : l'application peut se préparer derrière elle. Peut être appelé plusieurs fois. */
+  onPreload: () => void;
   onFinished: () => void;
 }
 
@@ -31,7 +37,7 @@ interface Props {
  * Les fondus passent par un voile noir posé sur la vidéo : sur Android, l'opacité n'agit pas de façon
  * fiable sur la surface vidéo elle-même.
  */
-export default function IntroVideoOverlay({ onFinished }: Props) {
+export default function IntroVideoOverlay({ onPreload, onFinished }: Props) {
   const { width, height } = useWindowDimensions();
   const videoWidth = Math.min(width, VIDEO_MAX_WIDTH);
   const [veilOpacity] = useState(() => new Animated.Value(1));
@@ -39,6 +45,7 @@ export default function IntroVideoOverlay({ onFinished }: Props) {
   const isRevealedRef = useRef<boolean>(false);
   const durationHandledRef = useRef<boolean>(false);
   const fallbackRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const preloadRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const clearFallback = useCallback((): void => {
     if (fallbackRef.current) {
@@ -61,7 +68,15 @@ export default function IntroVideoOverlay({ onFinished }: Props) {
       }),
       Animated.delay(BLACK_HOLD_MS),
     ]).start(() => onFinished());
-  }, [clearFallback, onFinished, veilOpacity]);
+    preloadRef.current = setTimeout(onPreload, PRELOAD_DELAY_MS);
+  }, [clearFallback, onPreload, onFinished, veilOpacity]);
+
+  useEffect(
+    () => () => {
+      if (preloadRef.current) clearTimeout(preloadRef.current);
+    },
+    []
+  );
 
   const scheduleFallback = useCallback(
     (timeoutMs: number): void => {
@@ -121,6 +136,7 @@ export default function IntroVideoOverlay({ onFinished }: Props) {
         // Filet de sécurité si l'événement de première image n'arrive pas.
         if (currentTime > 0) reveal();
         if (currentTime >= FADE_OUT_START_S) fadeToBlack();
+        else if (currentTime >= PRELOAD_AT_S) onPreload();
       }),
       player.addListener('playToEnd', () => fadeToBlack()),
     ];
@@ -130,7 +146,7 @@ export default function IntroVideoOverlay({ onFinished }: Props) {
       clearFallback();
       subscriptions.forEach((sub) => sub.remove());
     };
-  }, [clearFallback, fadeToBlack, player, reveal, scheduleFallback]);
+  }, [clearFallback, fadeToBlack, onPreload, player, reveal, scheduleFallback]);
 
   return (
     <View style={styles.overlay} pointerEvents="auto">
